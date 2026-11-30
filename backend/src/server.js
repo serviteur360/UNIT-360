@@ -67,7 +67,7 @@ app.get('/api/health', (req, res) => {
 app.get('/api/users', (req, res) => {
   try {
     const users = db.prepare(`
-      SELECT id, username, email, full_name, created_at
+      SELECT id, username, full_name, created_at
       FROM users
       WHERE status = 'active'
       ORDER BY created_at DESC
@@ -76,7 +76,6 @@ app.get('/api/users', (req, res) => {
     res.json(users.map(user => ({
       id: user.id,
       username: user.username,
-      email: user.email,
       fullName: user.full_name,
       role: 'user',
       createdAt: user.created_at
@@ -90,7 +89,7 @@ app.get('/api/users', (req, res) => {
 app.get('/api/users/:id', (req, res) => {
   try {
     const user = db.prepare(`
-      SELECT id, username, email, full_name, created_at
+      SELECT id, username, full_name, created_at
       FROM users
       WHERE id = ? AND status = 'active'
     `).get(req.params.id);
@@ -102,7 +101,6 @@ app.get('/api/users/:id', (req, res) => {
     res.json({
       id: user.id,
       username: user.username,
-      email: user.email,
       fullName: user.full_name,
       role: 'user',
       createdAt: user.created_at
@@ -195,7 +193,7 @@ app.post('/api/messages', (req, res) => {
 // ============================================
 app.get('/api/stats', (req, res) => {
   res.json({
-    users: users.length,
+    users: db.prepare("SELECT COUNT(*) AS total FROM users").get().total,
     projects: projects.length,
     messages: messages.length,
     uptime: process.uptime()
