@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import ProfilePanel from './ProfilePanel.jsx';
 import NetworkPanel from './NetworkPanel.jsx';
 import PmePanel from './PmePanel.jsx';
+import KethaPanel from './KethaPanel.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
@@ -30,6 +31,7 @@ function App() {
   const [showProfile, setShowProfile] = useState(false);
   const [showNetwork, setShowNetwork] = useState(false);
   const [showPme, setShowPme] = useState(false);
+  const [showKetha, setShowKetha] = useState(false);
 
   useEffect(() => {
     checkBackend();
@@ -189,6 +191,7 @@ function App() {
     setShowProfile(false);
     setShowNetwork(false);
     setShowPme(false);
+    setShowKetha(false);
     setAuthMode(null);
     setAuthError('');
     setAuthMessage('');
@@ -295,7 +298,12 @@ function App() {
           </section>
         )}
 
-        {currentUser && showPme ? (
+        {currentUser && showKetha ? (
+          <KethaPanel
+            userId={currentUser.id}
+            onBack={() => setShowKetha(false)}
+          />
+        ) : currentUser && showPme ? (
           <PmePanel onBack={() => setShowPme(false)} />
         ) : currentUser && showNetwork ? (
           <NetworkPanel onBack={() => setShowNetwork(false)} />
@@ -422,6 +430,22 @@ function App() {
                 setShowProfile(false);
                 setShowNetwork(false);
                 setShowPme(true);
+              }}
+            />
+
+            <Module
+              icon="🧠"
+              title="KETHA"
+              text="Transformez les observations et les connaissances en décisions, actions et résultats mesurables."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                setShowProfile(false);
+                setShowNetwork(false);
+                setShowPme(false);
+                setShowKetha(true);
               }}
             />
 

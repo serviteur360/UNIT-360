@@ -53,6 +53,12 @@ router.get("/", (req, res) => {
 
     const membership = getMembership(req.user.id, organizationId);
 
+    if (!membership) {
+      return res.status(403).json({
+        error: "Une adhésion active est nécessaire pour consulter cette organisation."
+      });
+    }
+
     const records = db.prepare(`
       SELECT
         r.id,
