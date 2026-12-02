@@ -77,36 +77,6 @@ router.get("/", (req, res) => {
       ORDER BY d.created_at DESC
     `).all(req.user.id);
 
-
-    const userExists = db.prepare(
-      "SELECT COUNT(*) AS total FROM users WHERE id = ?"
-    ).get(req.user.id).total;
-
-    const activeMemberships = db.prepare(
-      "SELECT COUNT(*) AS total FROM memberships WHERE user_id = ? AND status = 'active'"
-    ).get(req.user.id).total;
-
-    const companyMemberships = db.prepare(`
-      SELECT COUNT(*) AS total
-      FROM memberships m
-      JOIN organizations o ON o.id = m.organization_id
-      WHERE m.user_id = ?
-        AND m.status = 'active'
-        AND o.organization_type = 'company'
-    `).get(req.user.id).total;
-
-    const totalPmeDetails = db.prepare(
-      "SELECT COUNT(*) AS total FROM pme_details"
-    ).get().total;
-
-    console.info("[PME_DIAGNOSTIC]", JSON.stringify({
-      userExists,
-      activeMemberships,
-      companyMemberships,
-      totalPmeDetails,
-      accessiblePmes: pmes.length
-    }));
-
     res.json({ total: pmes.length, pmes });
   } catch (error) {
     console.error("Erreur liste PME :", error);
