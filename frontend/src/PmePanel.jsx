@@ -119,7 +119,10 @@ export default function PmePanel({ onBack }) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(data.error || "Une erreur est survenue.");
+      throw new Error(
+        data.error ||
+        `Erreur HTTP ${response.status} (${response.statusText}) : ${JSON.stringify(data)}`
+      );
     }
 
     return data;

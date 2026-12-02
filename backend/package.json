@@ -5,8 +5,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "prestart": "node src/db/init-core.js && node src/db/init-pme.js",
-    "predev": "node src/db/init-core.js && node src/db/init-pme.js"
+    "prestart": "node src/db/init-core.js && node src/db/init-pme.js && node src/db/init-intelligence.js",
+    "predev": "node src/db/init-core.js && node src/db/init-pme.js && node src/db/init-intelligence.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

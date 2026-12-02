@@ -31,6 +31,16 @@ export function authenticate(req, res, next) {
       });
     }
 
+    const activeUser = db.prepare(
+      "SELECT id, status FROM users WHERE id = ?"
+    ).get(decoded.id);
+
+    if (!activeUser || activeUser.status !== "active") {
+      return res.status(401).json({
+        error: "Compte introuvable, suspendu ou inactif."
+      });
+    }
+
     req.user = decoded;
     next();
 
