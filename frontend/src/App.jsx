@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import ProfilePanel from './ProfilePanel.jsx';
 import NetworkPanel from './NetworkPanel.jsx';
+import PmePanel from './PmePanel.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
@@ -28,6 +29,7 @@ function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showNetwork, setShowNetwork] = useState(false);
+  const [showPme, setShowPme] = useState(false);
 
   useEffect(() => {
     checkBackend();
@@ -185,6 +187,8 @@ function App() {
 
     setCurrentUser(null);
     setShowProfile(false);
+    setShowNetwork(false);
+    setShowPme(false);
     setAuthMode(null);
     setAuthError('');
     setAuthMessage('');
@@ -291,7 +295,9 @@ function App() {
           </section>
         )}
 
-        {currentUser && showNetwork ? (
+        {currentUser && showPme ? (
+          <PmePanel onBack={() => setShowPme(false)} />
+        ) : currentUser && showNetwork ? (
           <NetworkPanel onBack={() => setShowNetwork(false)} />
         ) : currentUser && showProfile ? (
           <ProfilePanel onBack={() => setShowProfile(false)} />
@@ -401,6 +407,21 @@ function App() {
                 }
                 setShowProfile(false);
                 setShowNetwork(true);
+              }}
+            />
+
+            <Module
+              icon="🏢"
+              title="Gestion des PME"
+              text="Enregistrez, consultez et accompagnez les entreprises."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                setShowProfile(false);
+                setShowNetwork(false);
+                setShowPme(true);
               }}
             />
 

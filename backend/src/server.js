@@ -3,6 +3,7 @@ import authRoutes from "./routes/auth.js";
 import profileRoutes from "./routes/profile.js";
 import searchRoutes from "./routes/search.js";
 import connectionsRoutes from "./routes/connections.js";
+import pmeRoutes from "./routes/pme.js";
 import express from "express";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -45,6 +46,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/search", searchRoutes);
 app.use("/api/connections", connectionsRoutes);
+app.use("/api/pme", pmeRoutes);
 
 // ============================================
 // ROUTES
