@@ -134,6 +134,21 @@ CREATE INDEX IF NOT EXISTS idx_audit_organization
 ON audit_logs(organization_id);
 `);
 
+
+// ============================================
+// MIGRATION TASKS CREATED_BY
+// ============================================
+const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
+
+if (!taskColumns.some(column => column.name === "created_by")) {
+    db.exec(
+        "ALTER TABLE tasks ADD COLUMN created_by TEXT REFERENCES users(id)"
+    );
+    console.log("Migration appliquée : tasks.created_by");
+} else {
+    console.log("Migration vérifiée : tasks.created_by existe déjà");
+}
+
 console.log("====================================");
 console.log("UNITÉ 360 CORE V1");
 console.log("Base de données initialisée.");

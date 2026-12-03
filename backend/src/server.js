@@ -6,6 +6,8 @@ import connectionsRoutes from "./routes/connections.js";
 import pmeRoutes from "./routes/pme.js";
 import intelligenceRoutes from "./routes/intelligence.js";
 import organizationsRoutes from "./routes/organizations.js";
+import projectsRoutes from "./routes/projects.js";
+import tasksRoutes from "./routes/tasks.js";
 import express from "express";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -14,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
-import { projects, messages } from "./data/store.js";
+import { messages } from "./data/store.js";
 import { db } from "./db/connection.js";
 
 dotenv.config();
@@ -51,6 +53,8 @@ app.use("/api/connections", connectionsRoutes);
 app.use("/api/pme", pmeRoutes);
 app.use("/api/intelligence", intelligenceRoutes);
 app.use("/api/organizations", organizationsRoutes);
+app.use("/api/projects", projectsRoutes);
+app.use("/api/tasks", tasksRoutes);
 
 // ============================================
 // ROUTES
@@ -118,57 +122,6 @@ app.get('/api/users/:id', (req, res) => {
 });
 
 // ============================================
-// PROJECTS
-// ============================================
-app.get('/api/projects', (req, res) => {
-  res.json(projects);
-});
-
-app.get('/api/projects/:id', (req, res) => {
-  const project = projects.find(p => p.id === req.params.id);
-  if (!project) return res.status(404).json({ error: 'Projet non trouvé' });
-  res.json(project);
-});
-
-app.post('/api/projects', (req, res) => {
-  const { title, description, ownerId } = req.body;
-  
-  if (!title || !ownerId) {
-    return res.status(400).json({ error: 'Titre et propriétaire requis' });
-  }
-  
-  const project = {
-    id: randomUUID(),
-    title,
-    description: description || '',
-    status: 'active',
-    ownerId,
-    createdAt: new Date().toISOString()
-  };
-  projects.push(project);
-  res.status(201).json(project);
-});
-
-app.put('/api/projects/:id', (req, res) => {
-  const project = projects.find(p => p.id === req.params.id);
-  if (!project) return res.status(404).json({ error: 'Projet non trouvé' });
-  
-  const { title, description, status } = req.body;
-  if (title) project.title = title;
-  if (description !== undefined) project.description = description;
-  if (status) project.status = status;
-  
-  res.json(project);
-});
-
-app.delete('/api/projects/:id', (req, res) => {
-  const index = projects.findIndex(p => p.id === req.params.id);
-  if (index === -1) return res.status(404).json({ error: 'Projet non trouvé' });
-  projects.splice(index, 1);
-  res.json({ message: 'Projet supprimé' });
-});
-
-// ============================================
 // MESSAGES
 // ============================================
 app.get('/api/messages/:projectId', (req, res) => {
@@ -200,7 +153,7 @@ app.post('/api/messages', (req, res) => {
 app.get('/api/stats', (req, res) => {
   res.json({
     users: db.prepare("SELECT COUNT(*) AS total FROM users").get().total,
-    projects: projects.length,
+    projects: db.prepare("SELECT COUNT(*) AS total FROM projects").get().total,
     messages: messages.length,
     uptime: process.uptime()
   });

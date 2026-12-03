@@ -3,11 +3,12 @@ import ProfilePanel from './ProfilePanel.jsx';
 import NetworkPanel from './NetworkPanel.jsx';
 import PmePanel from './PmePanel.jsx';
 import KethaPanel from './KethaPanel.jsx';
+import ProjectsPanel from './ProjectsPanel.jsx';
+import TasksPanel from './TasksPanel.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
   const [users, setUsers] = useState([]);
-  const [projects, setProjects] = useState([]);
 
   const [authMode, setAuthMode] = useState(null);
   const [currentUser, setCurrentUser] = useState(() => {
@@ -32,6 +33,8 @@ function App() {
   const [showNetwork, setShowNetwork] = useState(false);
   const [showPme, setShowPme] = useState(false);
   const [showKetha, setShowKetha] = useState(false);
+  const [showProjects, setShowProjects] = useState(false);
+  const [showTasks, setShowTasks] = useState(false);
 
   useEffect(() => {
     checkBackend();
@@ -56,21 +59,13 @@ function App() {
 
   async function loadPublicData() {
     try {
-      const [usersRes, projectsRes] = await Promise.all([
-        fetch('/api/users'),
-        fetch('/api/projects')
-      ]);
+      const usersRes = await fetch('/api/users');
 
       if (usersRes.ok) {
         setUsers(await usersRes.json());
       }
-
-      if (projectsRes.ok) {
-        setProjects(await projectsRes.json());
-      }
     } catch {
       setUsers([]);
-      setProjects([]);
     }
   }
 
@@ -192,6 +187,7 @@ function App() {
     setShowNetwork(false);
     setShowPme(false);
     setShowKetha(false);
+    setShowProjects(false);
     setAuthMode(null);
     setAuthError('');
     setAuthMessage('');
@@ -298,7 +294,17 @@ function App() {
           </section>
         )}
 
-        {currentUser && showKetha ? (
+        {currentUser && showTasks ? (
+          <TasksPanel
+            userId={currentUser.id}
+            onBack={() => setShowTasks(false)}
+          />
+        ) : currentUser && showProjects ? (
+          <ProjectsPanel
+            userId={currentUser.id}
+            onBack={() => setShowProjects(false)}
+          />
+        ) : currentUser && showKetha ? (
           <KethaPanel
             userId={currentUser.id}
             onBack={() => setShowKetha(false)}
@@ -462,9 +468,38 @@ function App() {
             />
 
             <Module
+              icon="📋"
+              title="Tâches"
+              text="Organisez le travail, attribuez les responsabilités et suivez les réalisations."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                setShowProfile(false);
+                setShowNetwork(false);
+                setShowPme(false);
+                setShowKetha(false);
+                setShowProjects(false);
+                setShowTasks(true);
+              }}
+            />
+
+            <Module
               icon="🚀"
               title="Projets"
               text="Créez et développez des projets avec votre communauté."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                setShowProfile(false);
+                setShowNetwork(false);
+                setShowPme(false);
+                setShowKetha(false);
+                setShowProjects(true);
+              }}
             />
 
             <Module
@@ -506,8 +541,8 @@ function App() {
             />
 
             <Stat
-              value={projects.length}
-              label="Projets"
+              value="—"
+              label="Projets par organisation"
             />
 
             <Stat

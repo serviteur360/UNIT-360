@@ -22,3 +22,6 @@ build/
 backend/.env
 backend/database.sqlite
 *.avant-*
+
+# Sauvegardes locales à conserver hors GitHub
+backups/
