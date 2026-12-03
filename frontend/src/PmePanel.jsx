@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import PmeDiagnosticsPanel from "./PmeDiagnosticsPanel.jsx";
 
 const initialForm = {
   name: "",
@@ -695,6 +696,7 @@ export default function PmePanel({ onBack }) {
                 </div>
               )}
             </div>
+          <PmeDiagnosticsPanel organizationId={selected.id} role={selected.role} />
         </div>
       )}
     </section>

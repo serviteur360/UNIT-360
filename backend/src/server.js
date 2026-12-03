@@ -4,6 +4,7 @@ import profileRoutes from "./routes/profile.js";
 import searchRoutes from "./routes/search.js";
 import connectionsRoutes from "./routes/connections.js";
 import pmeRoutes from "./routes/pme.js";
+import pmeDiagnosticsRoutes from "./routes/pme-diagnostics.js";
 import intelligenceRoutes from "./routes/intelligence.js";
 import organizationsRoutes from "./routes/organizations.js";
 import projectsRoutes from "./routes/projects.js";
@@ -40,9 +41,9 @@ const frontendDist = path.resolve(__dirname, "../../frontend/dist");
 app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" }
 }));
-app.use(cors({ 
+app.use(cors({
   origin: ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173'],
-  credentials: true 
+  credentials: true
 }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -50,6 +51,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/search", searchRoutes);
 app.use("/api/connections", connectionsRoutes);
+app.use("/api/pme/diagnostics", pmeDiagnosticsRoutes);
 app.use("/api/pme", pmeRoutes);
 app.use("/api/intelligence", intelligenceRoutes);
 app.use("/api/organizations", organizationsRoutes);
@@ -62,9 +64,9 @@ app.use("/api/tasks", tasksRoutes);
 
 // Health
 app.get('/api/health', (req, res) => {
-  res.json({ 
-    status: 'OK', 
-    timestamp: new Date().toISOString(), 
+  res.json({
+    status: 'OK',
+    timestamp: new Date().toISOString(),
     version: '1.0.0',
     uptime: process.uptime()
   });
@@ -131,11 +133,11 @@ app.get('/api/messages/:projectId', (req, res) => {
 
 app.post('/api/messages', (req, res) => {
   const { content, senderId, projectId } = req.body;
-  
+
   if (!content || !senderId || !projectId) {
     return res.status(400).json({ error: 'Contenu, expéditeur et projet requis' });
   }
-  
+
   const message = {
     id: randomUUID(),
     content,

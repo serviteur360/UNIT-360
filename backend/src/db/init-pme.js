@@ -34,7 +34,76 @@ try {
     ON pme_details(sector);
   `);
 
-  console.log("UNITÉ 360 PME : table pme_details vérifiée.");
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS pme_diagnostics (
+        id TEXT PRIMARY KEY,
+        organization_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        summary TEXT,
+        confidentiality TEXT NOT NULL DEFAULT 'private'
+          CHECK (confidentiality IN ('private', 'organization')),
+        status TEXT NOT NULL DEFAULT 'draft'
+          CHECK (status IN ('draft', 'active', 'completed')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+        FOREIGN KEY (created_by) REFERENCES users(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS pme_diagnostic_items (
+        id TEXT PRIMARY KEY,
+        diagnostic_id TEXT NOT NULL,
+        domain TEXT NOT NULL CHECK (domain IN (
+          'management', 'finance', 'sales',
+          'operations', 'human_resources', 'strategy'
+        )),
+        finding_type TEXT NOT NULL
+          CHECK (finding_type IN ('strength', 'difficulty')),
+        description TEXT NOT NULL,
+        priority TEXT NOT NULL DEFAULT 'medium'
+          CHECK (priority IN ('low', 'medium', 'high', 'critical')),
+        recommendation TEXT,
+        status TEXT NOT NULL DEFAULT 'open'
+          CHECK (status IN ('open', 'in_progress', 'resolved')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (diagnostic_id) REFERENCES pme_diagnostics(id) ON DELETE CASCADE,
+        FOREIGN KEY (created_by) REFERENCES users(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS pme_diagnostic_actions (
+        id TEXT PRIMARY KEY,
+        diagnostic_id TEXT NOT NULL,
+        item_id TEXT,
+        title TEXT NOT NULL,
+        description TEXT,
+        responsible_user_id TEXT,
+        due_date TEXT,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'in_progress', 'completed', 'cancelled')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (diagnostic_id) REFERENCES pme_diagnostics(id) ON DELETE CASCADE,
+        FOREIGN KEY (item_id) REFERENCES pme_diagnostic_items(id) ON DELETE SET NULL,
+        FOREIGN KEY (responsible_user_id) REFERENCES users(id),
+        FOREIGN KEY (created_by) REFERENCES users(id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pme_diagnostics_org
+        ON pme_diagnostics(organization_id);
+
+      CREATE INDEX IF NOT EXISTS idx_pme_diagnostic_items_parent
+        ON pme_diagnostic_items(diagnostic_id);
+
+      CREATE INDEX IF NOT EXISTS idx_pme_diagnostic_actions_parent
+        ON pme_diagnostic_actions(diagnostic_id);
+    `);
+
+    console.log("UNITÉ 360 PME : tables de diagnostic vérifiées.");
 } finally {
   db.close();
 }
