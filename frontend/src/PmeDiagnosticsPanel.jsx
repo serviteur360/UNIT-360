@@ -108,7 +108,7 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
           request(`/${diagnostic.id}`),
           request(`/${diagnostic.id}/items`),
           request(`/${diagnostic.id}/actions`),
-          request(`/organizations/${organizationId}/members`)
+          fetch(`/api/organizations/${organizationId}/members`, { headers: { Authorization: `Bearer ${token}` } }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.message || data.error || "Impossible de charger les membres."); return data; })
         ]);
 
       setSelected(details);
@@ -182,6 +182,37 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
       setActionResponsibleId("");
       setActionDueDate("");
       setMessage("Action de suivi enregistrée avec succès.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateAction(event, actionId) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const updated = await request(`/${selected.id}/actions/${actionId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: data.get("status"),
+          result: data.get("result") || null,
+          learning: data.get("learning") || null
+        })
+      });
+
+      setActions(current =>
+        current.map(action => action.id === actionId ? updated : action)
+      );
+      setMessage("Suivi de l'action enregistré avec succès.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -395,6 +426,71 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
             ))
           )}
 
+<h4>Actions de suivi</h4>
+          {canManage && (
+            <form onSubmit={createAction}>
+              <h4>Nouvelle action de suivi</h4>
+
+              <input
+                className="pme-input"
+                placeholder="Intitulé de l'action"
+                value={actionTitle}
+                onChange={e => setActionTitle(e.target.value)}
+                maxLength={160}
+                required
+              />
+
+              <textarea
+                className="pme-input"
+                placeholder="Description de l'action"
+                value={actionDescription}
+                onChange={e => setActionDescription(e.target.value)}
+                maxLength={3000}
+                rows={3}
+              />
+
+              <select
+                className="pme-input"
+                value={actionItemId}
+                onChange={e => setActionItemId(e.target.value)}
+              >
+                <option value="">Action générale</option>
+                {items.map(item => (
+                  <option key={item.id} value={item.id}>
+                    {item.description.slice(0, 100)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                className="pme-input"
+                value={actionResponsibleId}
+                onChange={e => setActionResponsibleId(e.target.value)}
+              >
+                <option value="">Responsable à désigner</option>
+                {members.map(member => (
+                  <option key={member.id} value={member.id}>
+                    {member.full_name || member.username}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                className="pme-input"
+                type="date"
+                value={actionDueDate}
+                onChange={e => setActionDueDate(e.target.value)}
+              />
+
+              <button
+                className="pme-button"
+                type="submit"
+                disabled={saving}
+              >
+                Enregistrer l'action
+              </button>
+            </form>
+          )}
           <h4>Actions de suivi</h4>
           {actions.length === 0 ? (
             <p className="pme-muted">Aucune action enregistrée.</p>
@@ -410,6 +506,47 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
                 <p className="pme-muted">
                   Statut : {statusLabels[action.status] || action.status}
                 </p>
+
+                {canManage && (
+                  <form onSubmit={event => updateAction(event, action.id)}>
+                    <select
+                      name="status"
+                      className="pme-input"
+                      defaultValue={action.status}
+                    >
+                      <option value="pending">En attente</option>
+                      <option value="in_progress">En cours</option>
+                      <option value="completed">Terminée</option>
+                      <option value="cancelled">Annulée</option>
+                    </select>
+
+                    <textarea
+                      name="result"
+                      className="pme-input"
+                      defaultValue={action.result || ""}
+                      placeholder="Résultat obtenu"
+                      maxLength={3000}
+                      rows={3}
+                    />
+
+                    <textarea
+                      name="learning"
+                      className="pme-input"
+                      defaultValue={action.learning || ""}
+                      placeholder="Apprentissage tiré"
+                      maxLength={3000}
+                      rows={3}
+                    />
+
+                    <button
+                      className="pme-button"
+                      type="submit"
+                      disabled={saving}
+                    >
+                      Enregistrer le suivi
+                    </button>
+                  </form>
+                )}
               </div>
             ))
           )}
