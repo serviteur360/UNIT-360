@@ -84,6 +84,8 @@ try {
         due_date TEXT,
         status TEXT NOT NULL DEFAULT 'pending'
           CHECK (status IN ('pending', 'in_progress', 'completed', 'cancelled')),
+        result TEXT,
+        learning TEXT,
         created_by TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -102,6 +104,21 @@ try {
       CREATE INDEX IF NOT EXISTS idx_pme_diagnostic_actions_parent
         ON pme_diagnostic_actions(diagnostic_id);
     `);
+
+    // MIGRATION ADDITIVE : résultat et apprentissage des actions
+    const actionColumns = new Set(
+      db.prepare("PRAGMA table_info(pme_diagnostic_actions)")
+        .all()
+        .map(column => column.name)
+    );
+
+    if (!actionColumns.has("result")) {
+      db.exec("ALTER TABLE pme_diagnostic_actions ADD COLUMN result TEXT");
+    }
+
+    if (!actionColumns.has("learning")) {
+      db.exec("ALTER TABLE pme_diagnostic_actions ADD COLUMN learning TEXT");
+    }
 
     console.log("UNITÉ 360 PME : tables de diagnostic vérifiées.");
 } finally {

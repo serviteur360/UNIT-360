@@ -391,7 +391,8 @@ router.post("/:diagnosticId/actions", (req, res) => {
     const {
       title, description = null,
       itemId = null, responsibleUserId = null,
-      dueDate = null, status = "pending"
+      dueDate = null, status = "pending",
+      result = null, learning = null
     } = req.body;
 
     if (itemId !== null &&
@@ -417,6 +418,16 @@ router.post("/:diagnosticId/actions", (req, res) => {
 
     if (!["pending", "in_progress", "completed", "cancelled"].includes(status)) {
       return res.status(400).json({ message: "Statut invalide." });
+    }
+
+    if (result !== null &&
+        (typeof result !== "string" || result.length > 3000)) {
+      return res.status(400).json({ message: "Résultat invalide." });
+    }
+
+    if (learning !== null &&
+        (typeof learning !== "string" || learning.length > 3000)) {
+      return res.status(400).json({ message: "Apprentissage invalide." });
     }
 
     if (dueDate !== null &&
@@ -452,9 +463,10 @@ router.post("/:diagnosticId/actions", (req, res) => {
     db.prepare(`
       INSERT INTO pme_diagnostic_actions (
         id, diagnostic_id, item_id, title, description,
-        responsible_user_id, due_date, status, created_by
+        responsible_user_id, due_date, status,
+        result, learning, created_by
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       diagnostic.id,
@@ -464,6 +476,8 @@ router.post("/:diagnosticId/actions", (req, res) => {
       responsibleUserId,
       dueDate,
       status,
+      result === null ? null : result.trim(),
+      learning === null ? null : learning.trim(),
       req.user.id
     );
 
@@ -502,7 +516,8 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
 
     const {
       title, description, itemId,
-      responsibleUserId, dueDate, status
+      responsibleUserId, dueDate, status,
+      result, learning
     } = req.body;
 
     if (title !== undefined &&
@@ -539,6 +554,16 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
       return res.status(400).json({ message: "Statut invalide." });
     }
 
+    if (result !== undefined && result !== null &&
+        (typeof result !== "string" || result.length > 3000)) {
+      return res.status(400).json({ message: "Résultat invalide." });
+    }
+
+    if (learning !== undefined && learning !== null &&
+        (typeof learning !== "string" || learning.length > 3000)) {
+      return res.status(400).json({ message: "Apprentissage invalide." });
+    }
+
     const nextItemId = itemId === undefined ? action.item_id : itemId;
     const nextResponsibleId = responsibleUserId === undefined
       ? action.responsible_user_id
@@ -572,6 +597,8 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
           responsible_user_id = ?,
           due_date = ?,
           status = ?,
+          result = ?,
+          learning = ?,
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND diagnostic_id = ?
     `).run(
@@ -581,6 +608,8 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
       nextResponsibleId,
       dueDate === undefined ? action.due_date : dueDate,
       status === undefined ? action.status : status,
+      result === undefined ? action.result : (result === null ? null : result.trim()),
+      learning === undefined ? action.learning : (learning === null ? null : learning.trim()),
       action.id,
       diagnostic.id
     );

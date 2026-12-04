@@ -20,6 +20,14 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
   const [itemPriority, setItemPriority] = useState("medium");
   const [itemRecommendation, setItemRecommendation] = useState("");
 
+  const [members, setMembers] = useState([]);
+  const [actionTitle, setActionTitle] = useState("");
+  const [actionDescription, setActionDescription] = useState("");
+  const [actionItemId, setActionItemId] = useState("");
+  const [actionResponsibleId, setActionResponsibleId] = useState("");
+  const [actionDueDate, setActionDueDate] = useState("");
+
+
   const token = localStorage.getItem("unite360_token");
 
   const request = useCallback(async (path, options = {}) => {
@@ -95,16 +103,18 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
     setMessage("");
 
     try {
-      const [details, diagnosticItems, diagnosticActions] =
+      const [details, diagnosticItems, diagnosticActions, memberData] =
         await Promise.all([
           request(`/${diagnostic.id}`),
           request(`/${diagnostic.id}/items`),
-          request(`/${diagnostic.id}/actions`)
+          request(`/${diagnostic.id}/actions`),
+          request(`/organizations/${organizationId}/members`)
         ]);
 
       setSelected(details);
       setItems(Array.isArray(diagnosticItems) ? diagnosticItems : []);
       setActions(Array.isArray(diagnosticActions) ? diagnosticActions : []);
+      setMembers(Array.isArray(memberData.members) ? memberData.members : []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -137,6 +147,41 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
       setItemRecommendation("");
       setItemPriority("medium");
       setMessage("Constat enregistré avec succès.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createAction(event) {
+    event.preventDefault();
+    if (!selected) return;
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const created = await request(`/${selected.id}/actions`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: actionTitle,
+          description: actionDescription || null,
+          itemId: actionItemId || null,
+          responsibleUserId: actionResponsibleId || null,
+          dueDate: actionDueDate || null,
+          status: "pending"
+        })
+      });
+
+      setActions(current => [...current, created]);
+      setActionTitle("");
+      setActionDescription("");
+      setActionItemId("");
+      setActionResponsibleId("");
+      setActionDueDate("");
+      setMessage("Action de suivi enregistrée avec succès.");
     } catch (err) {
       setError(err.message);
     } finally {
