@@ -378,8 +378,35 @@ router.get("/:diagnosticId/actions", (req, res) => {
   }
 });
 
+// CONSULTER L'HISTORIQUE D'UNE ACTION
+router.get("/:diagnosticId/actions/:actionId/history", (req, res) => {
+  try {
+    const diagnostic = getDiagnostic(req.params.diagnosticId);
+    if (!canAccess(diagnostic, req.user.id)) {
+      return res.status(404).json({ message: "Diagnostic introuvable." });
+    }
+    const action = db.prepare(
+      "SELECT id FROM pme_diagnostic_actions WHERE id = ? AND diagnostic_id = ?"
+    ).get(req.params.actionId, diagnostic.id);
+    if (!action) {
+      return res.status(404).json({ message: "Action introuvable." });
+    }
+    const history = db.prepare(`
+      SELECT h.*, u.username AS recorded_by_username
+      FROM pme_diagnostic_action_history h
+      LEFT JOIN users u ON u.id = h.recorded_by
+      WHERE h.action_id = ? AND h.diagnostic_id = ?
+      ORDER BY h.recorded_at DESC, h.rowid DESC
+    `).all(action.id, diagnostic.id);
+    res.json(history);
+  } catch (error) {
+    res.status(500).json({ message: "Impossible de charger l'historique." });
+  }
+});
+
 // CRÉER UNE ACTION
 router.post("/:diagnosticId/actions", (req, res) => {
+  let transactionStarted = false;
   try {
     const diagnostic = getDiagnostic(req.params.diagnosticId);
 
@@ -458,6 +485,9 @@ router.post("/:diagnosticId/actions", (req, res) => {
       }
     }
 
+    db.exec("BEGIN IMMEDIATE");
+    transactionStarted = true;
+
     const id = randomUUID();
 
     db.prepare(`
@@ -490,14 +520,26 @@ router.post("/:diagnosticId/actions", (req, res) => {
       WHERE a.id = ?
     `).get(id);
 
+    db.prepare("INSERT INTO pme_diagnostic_action_history (id, action_id, diagnostic_id, status, result, learning, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)").run(randomUUID(), id, diagnostic.id, status, result === null ? null : result.trim(), learning === null ? null : learning.trim(), req.user.id);
+    db.exec("COMMIT");
+    transactionStarted = false;
     res.status(201).json(action);
   } catch (error) {
+    if (transactionStarted) {
+      try {
+        db.exec("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Erreur rollback création action :", rollbackError);
+      }
+    }
+    console.error("Erreur création action :", error);
     res.status(500).json({ message: "Impossible de créer l'action." });
   }
 });
 
 // MODIFIER UNE ACTION
 router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
+  let transactionStarted = false;
   try {
     const diagnostic = getDiagnostic(req.params.diagnosticId);
 
@@ -589,6 +631,9 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
       }
     }
 
+    db.exec("BEGIN IMMEDIATE");
+    transactionStarted = true;
+
     db.prepare(`
       UPDATE pme_diagnostic_actions
       SET title = ?,
@@ -614,6 +659,14 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
       diagnostic.id
     );
 
+    const currentAction = db.prepare(
+      "SELECT status, result, learning FROM pme_diagnostic_actions WHERE id = ? AND diagnostic_id = ?"
+    ).get(action.id, diagnostic.id);
+
+    db.prepare(
+      "INSERT INTO pme_diagnostic_action_history (id, action_id, diagnostic_id, status, result, learning, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).run(randomUUID(), action.id, diagnostic.id, currentAction.status, currentAction.result, currentAction.learning, req.user.id);
+
     const updatedAction = db.prepare(`
       SELECT
         a.*,
@@ -623,8 +676,18 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
       WHERE a.id = ?
     `).get(action.id);
 
+    db.exec("COMMIT");
+    transactionStarted = false;
     res.json(updatedAction);
   } catch (error) {
+    if (transactionStarted) {
+      try {
+        db.exec("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Erreur rollback modification action :", rollbackError);
+      }
+    }
+    console.error("Erreur modification action :", error);
     res.status(500).json({ message: "Impossible de modifier l'action." });
   }
 });

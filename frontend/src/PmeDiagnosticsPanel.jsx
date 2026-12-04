@@ -7,6 +7,7 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
   const [selected, setSelected] = useState(null);
   const [items, setItems] = useState([]);
   const [actions, setActions] = useState([]);
+  const [actionHistory, setActionHistory] = useState([]);
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [confidentiality, setConfidentiality] = useState("private");
@@ -114,6 +115,8 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
       setSelected(details);
       setItems(Array.isArray(diagnosticItems) ? diagnosticItems : []);
       setActions(Array.isArray(diagnosticActions) ? diagnosticActions : []);
+      const histories = await Promise.all((Array.isArray(diagnosticActions) ? diagnosticActions : []).map(action => request(`/${diagnostic.id}/actions/${action.id}/history`)));
+      setActionHistory(histories.flatMap(entries => Array.isArray(entries) ? entries : []));
       setMembers(Array.isArray(memberData.members) ? memberData.members : []);
     } catch (err) {
       setError(err.message);
@@ -176,6 +179,8 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
       });
 
       setActions(current => [...current, created]);
+      const entries = await request(`/${selected.id}/actions/${created.id}/history`);
+      setActionHistory(current => [...current, ...(Array.isArray(entries) ? entries : [])]);
       setActionTitle("");
       setActionDescription("");
       setActionItemId("");
@@ -212,6 +217,8 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
       setActions(current =>
         current.map(action => action.id === actionId ? updated : action)
       );
+      const entries = await request(`/${selected.id}/actions/${actionId}/history`);
+      setActionHistory(current => [...current.filter(entry => entry.action_id !== actionId), ...(Array.isArray(entries) ? entries : [])]);
       setMessage("Suivi de l'action enregistré avec succès.");
     } catch (err) {
       setError(err.message);
@@ -224,6 +231,7 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
     setSelected(null);
     setItems([]);
     setActions([]);
+    setActionHistory([]);
     setError("");
     setMessage("");
   }
@@ -498,6 +506,24 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
             actions.map(action => (
               <div className="pme-item" key={action.id}>
                 <strong>{action.title}</strong>
+                {action.item_id ? (
+                  <div className="pme-muted">
+                    <p>
+                      Constat associé : {
+                        items.find(item => item.id === action.item_id)?.description
+                        || "Constat introuvable."
+                      }
+                    </p>
+                    <p>
+                      Recommandation : {
+                        items.find(item => item.id === action.item_id)?.recommendation
+                        || "Aucune recommandation."
+                      }
+                    </p>
+                  </div>
+                ) : (
+                  <p className="pme-muted">Action générale, sans constat associé.</p>
+                )}
                 <p>{action.description || "Aucune description."}</p>
                 <p>Responsable : {action.responsible_username || "Non désigné"}</p>
                 <p>
@@ -507,6 +533,19 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
                   Statut : {statusLabels[action.status] || action.status}
                 </p>
 
+                <details className="pme-history">
+                  <summary>Historique du suivi ({actionHistory.filter(entry => entry.action_id === action.id).length})</summary>
+                  {actionHistory.filter(entry => entry.action_id === action.id).length === 0 ? (
+                    <p className="pme-muted">Aucun historique disponible.</p>
+                  ) : actionHistory.filter(entry => entry.action_id === action.id).map(entry => (
+                    <div className="pme-item" key={entry.id}>
+                      <p>{entry.recorded_at} — {entry.recorded_by_username || "Utilisateur"}</p>
+                      <p>Statut : {statusLabels[entry.status] || entry.status}</p>
+                      <p>Résultat : {entry.result || "Non renseigné"}</p>
+                      <p>Apprentissage : {entry.learning || "Non renseigné"}</p>
+                    </div>
+                  ))}
+                </details>
                 {canManage && (
                   <form onSubmit={event => updateAction(event, action.id)}>
                     <select

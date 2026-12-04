@@ -477,9 +477,10 @@ export default function TasksPanel({ userId, onBack }) {
             ) : (
               visibleTasks.map(task => {
                 const canManage =
-                  isAdmin ||
-                  task.created_by === userId ||
-                  task.assigned_to === userId;
+                  isAdmin || task.created_by === userId;
+
+                const canUpdateStatus =
+                  canManage || task.assigned_to === userId;
 
                 const project = projects.find(
                   item => item.id === task.project_id
@@ -594,7 +595,7 @@ export default function TasksPanel({ userId, onBack }) {
                           </button>
                         )}
 
-                        {canManage && (
+                        {canUpdateStatus && (
                           <div>
                             <label>Changer le statut</label>
                             <select

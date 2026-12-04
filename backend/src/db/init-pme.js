@@ -95,6 +95,26 @@ try {
         FOREIGN KEY (created_by) REFERENCES users(id)
       );
 
+      CREATE TABLE IF NOT EXISTS pme_diagnostic_action_history (
+        id TEXT PRIMARY KEY,
+        action_id TEXT NOT NULL,
+        diagnostic_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        result TEXT,
+        learning TEXT,
+        recorded_by TEXT NOT NULL,
+        recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (action_id)
+          REFERENCES pme_diagnostic_actions(id) ON DELETE CASCADE,
+        FOREIGN KEY (diagnostic_id)
+          REFERENCES pme_diagnostics(id) ON DELETE CASCADE,
+        FOREIGN KEY (recorded_by)
+          REFERENCES users(id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pme_action_history_action
+        ON pme_diagnostic_action_history(action_id, recorded_at);
+
       CREATE INDEX IF NOT EXISTS idx_pme_diagnostics_org
         ON pme_diagnostics(organization_id);
 

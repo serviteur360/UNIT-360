@@ -115,8 +115,12 @@ router.post("/", requireOrganizationMembership, (req, res) => {
       status = "pending"
     } = req.body;
 
-    if (typeof title !== "string" || !title.trim()) {
-      return res.status(400).json({ error: "Le titre est obligatoire." });
+    if (typeof title !== "string" || !title.trim() || title.trim().length > 200) {
+      return res.status(400).json({ error: "Le titre est obligatoire et limité à 200 caractères." });
+    }
+
+    if (typeof description !== "string" || description.length > 10000) {
+      return res.status(400).json({ error: "La description doit être du texte limité à 10 000 caractères." });
     }
 
     if (!STATUSES.includes(status)) {
@@ -184,27 +188,37 @@ router.put("/:id", requireOrganizationMembership, (req, res) => {
     const isAdmin = req.membership.role === "admin";
     const isCreator = task.created_by === req.user.id;
     const isAssignee = task.assigned_to === req.user.id;
+    const isManager = isAdmin || isCreator;
 
-    if (!isAdmin && !isCreator && !isAssignee) {
+    const body = req.body || {};
+    const allowedFields = isManager
+      ? ["title", "description", "status", "dueDate", "projectId", "assignedTo"]
+      : isAssignee
+        ? ["status"]
+        : [];
+
+    if (
+      allowedFields.length === 0 ||
+      Object.keys(body).length === 0 ||
+      Object.keys(body).some(key => !allowedFields.includes(key))
+    ) {
       return res.status(403).json({
-        error: "Vous n'êtes pas autorisé à modifier cette tâche."
+        error: "Vous n'êtes pas autorisé à effectuer cette modification."
       });
     }
-
-    const body = req.body;
     const fields = [];
     const values = [];
 
     if (Object.hasOwn(body, "title")) {
-      if (typeof body.title !== "string" || !body.title.trim()) {
-        return res.status(400).json({ error: "Titre invalide." });
+      if (typeof body.title !== "string" || !body.title.trim() || body.title.trim().length > 200) {
+        return res.status(400).json({ error: "Titre invalide : 200 caractères maximum." });
       }
       fields.push("title = ?");
       values.push(body.title.trim());
     }
 
     if (Object.hasOwn(body, "description")) {
-      if (typeof body.description !== "string") {
+      if (typeof body.description !== "string" || body.description.length > 10000) {
         return res.status(400).json({ error: "Description invalide." });
       }
       fields.push("description = ?");

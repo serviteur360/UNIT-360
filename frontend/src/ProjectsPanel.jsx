@@ -319,31 +319,36 @@ export default function ProjectsPanel({ userId, onBack }) {
                   Responsable : {project.owner_name || project.owner_username || "Non précisé"}
                 </p>
 
-                {project.status !== "completed" && (
-                  <button
-                    style={styles.button}
-                    onClick={() => updateStatus(project, "completed")}
-                  >
-                    Terminer
-                  </button>
-                )}
+                {(organizations.find(org => org.id === organizationId)?.role === "admin" ||
+                  project.owner_id === userId) && (
+                  <>
+                    {project.status !== "completed" && (
+                      <button
+                        style={styles.button}
+                        onClick={() => updateStatus(project, "completed")}
+                      >
+                        Terminer
+                      </button>
+                    )}
 
-                {project.status !== "archived" && (
-                  <button
-                    style={styles.button}
-                    onClick={() => updateStatus(project, "archived")}
-                  >
-                    Archiver
-                  </button>
-                )}
+                    {project.status !== "archived" && (
+                      <button
+                        style={styles.button}
+                        onClick={() => updateStatus(project, "archived")}
+                      >
+                        Archiver
+                      </button>
+                    )}
 
-                {project.status === "archived" && (
-                  <button
-                    style={styles.button}
-                    onClick={() => updateStatus(project, "active")}
-                  >
-                    Réactiver
-                  </button>
+                    {project.status === "archived" && (
+                      <button
+                        style={styles.button}
+                        onClick={() => updateStatus(project, "active")}
+                      >
+                        Réactiver
+                      </button>
+                    )}
+                  </>
                 )}
 
                 {organizations.find(org => org.id === organizationId)?.role === "admin" && (
