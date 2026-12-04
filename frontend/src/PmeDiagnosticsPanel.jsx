@@ -14,6 +14,11 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [itemDomain, setItemDomain] = useState("management");
+  const [itemFindingType, setItemFindingType] = useState("difficulty");
+  const [itemDescription, setItemDescription] = useState("");
+  const [itemPriority, setItemPriority] = useState("medium");
+  const [itemRecommendation, setItemRecommendation] = useState("");
 
   const token = localStorage.getItem("unite360_token");
 
@@ -104,6 +109,38 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function createItem(event) {
+    event.preventDefault();
+    if (!selected) return;
+
+    setSaving(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const created = await request(`/${selected.id}/items`, {
+        method: "POST",
+        body: JSON.stringify({
+          domain: itemDomain,
+          findingType: itemFindingType,
+          description: itemDescription,
+          priority: itemPriority,
+          recommendation: itemRecommendation || null
+        })
+      });
+
+      setItems(current => [...current, created]);
+      setItemDescription("");
+      setItemRecommendation("");
+      setItemPriority("medium");
+      setMessage("Constat enregistré avec succès.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -229,6 +266,68 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
               ? "Privé"
               : "Partagé"}
           </p>
+
+          {canManage && (
+            <form onSubmit={createItem}>
+              <h4>Ajouter un constat</h4>
+
+              <select
+                className="pme-input"
+                value={itemDomain}
+                onChange={e => setItemDomain(e.target.value)}
+              >
+                <option value="management">Gestion</option>
+                <option value="finance">Finances</option>
+                <option value="sales">Ventes</option>
+                <option value="operations">Opérations</option>
+                <option value="human_resources">Ressources humaines</option>
+                <option value="strategy">Stratégie</option>
+              </select>
+
+              <select
+                className="pme-input"
+                value={itemFindingType}
+                onChange={e => setItemFindingType(e.target.value)}
+              >
+                <option value="strength">Point fort</option>
+                <option value="difficulty">Difficulté</option>
+              </select>
+
+              <textarea
+                className="pme-input"
+                placeholder="Décrire le constat"
+                value={itemDescription}
+                onChange={e => setItemDescription(e.target.value)}
+                maxLength={3000}
+                rows={3}
+                required
+              />
+
+              <select
+                className="pme-input"
+                value={itemPriority}
+                onChange={e => setItemPriority(e.target.value)}
+              >
+                <option value="low">Priorité faible</option>
+                <option value="medium">Priorité moyenne</option>
+                <option value="high">Priorité élevée</option>
+                <option value="critical">Priorité critique</option>
+              </select>
+
+              <textarea
+                className="pme-input"
+                placeholder="Recommandation proposée (facultatif)"
+                value={itemRecommendation}
+                onChange={e => setItemRecommendation(e.target.value)}
+                maxLength={3000}
+                rows={3}
+              />
+
+              <button className="pme-button" type="submit" disabled={saving}>
+                {saving ? "Enregistrement..." : "Enregistrer le constat"}
+              </button>
+            </form>
+          )}
 
           <h4>Constats du diagnostic</h4>
           {items.length === 0 ? (
