@@ -422,9 +422,8 @@ router.post("/:diagnosticId/actions", (req, res) => {
       result = null, learning = null
     } = req.body;
 
-    if (itemId !== null &&
-        (typeof itemId !== "string" || !itemId.trim())) {
-      return res.status(400).json({ message: "Identifiant du constat invalide." });
+    if (typeof itemId !== "string" || !itemId.trim()) {
+      return res.status(400).json({ message: "Chaque action doit être associée à un constat." });
     }
 
     if (responsibleUserId !== null &&

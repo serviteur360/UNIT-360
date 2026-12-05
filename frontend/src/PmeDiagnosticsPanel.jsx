@@ -461,8 +461,9 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
                 className="pme-input"
                 value={actionItemId}
                 onChange={e => setActionItemId(e.target.value)}
+                required
               >
-                <option value="">Action générale</option>
+                <option value="" disabled>Choisir le constat concerné</option>
                 {items.map(item => (
                   <option key={item.id} value={item.id}>
                     {item.description.slice(0, 100)}
