@@ -460,7 +460,36 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
               <select
                 className="pme-input"
                 value={actionItemId}
-                onChange={e => setActionItemId(e.target.value)}
+                onChange={e => {
+                  const selectedItem = items.find(item => item.id === e.target.value);
+                  setActionItemId(e.target.value);
+
+                  if (selectedItem) {
+                    const recommendation = selectedItem.recommendation || "";
+                    setActionTitle(
+                      (recommendation || selectedItem.description).slice(0, 160)
+                    );
+                    setActionDescription(recommendation);
+
+                    const delays = {
+                      critical: 3,
+                      high: 7,
+                      medium: 15,
+                      low: 30
+                    };
+
+                    const due = new Date();
+                    due.setDate(
+                      due.getDate() + (delays[selectedItem.priority] || 15)
+                    );
+
+                    const localDate = new Date(
+                      due.getTime() - due.getTimezoneOffset() * 60000
+                    ).toISOString().slice(0, 10);
+
+                    setActionDueDate(localDate);
+                  }
+                }}
                 required
               >
                 <option value="" disabled>Choisir le constat concerné</option>
