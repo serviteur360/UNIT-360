@@ -207,4 +207,167 @@ router.post("/publications/:id/publish", (req, res) => {
   res.json({ message: "Publication autorisée." });
 });
 
+
+// ABONNEMENTS ANNUELS DE LA BIBLIOTHÈQUE — 10 USD
+import { randomUUID } from "node:crypto";
+
+router.post("/subscriptions", (req, res) => {
+  const active = db.prepare(`
+    SELECT id FROM library_subscriptions
+    WHERE user_id=? AND status='active'
+    AND ends_at > CURRENT_TIMESTAMP
+  `).get(req.user.id);
+
+  if (active)
+    return res.status(409).json({ error: "Un abonnement est déjà actif." });
+
+  let subscription = db.prepare(`
+    SELECT * FROM library_subscriptions
+    WHERE user_id=? AND status='pending'
+    ORDER BY created_at DESC LIMIT 1
+  `).get(req.user.id);
+
+  if (!subscription) {
+    const id = randomUUID();
+    db.prepare(`
+      INSERT INTO library_subscriptions(id,user_id,plan_code,status)
+      VALUES(?,?,'ANNUAL_10_USD','pending')
+    `).run(id, req.user.id);
+    subscription = db.prepare(
+      "SELECT * FROM library_subscriptions WHERE id=?"
+    ).get(id);
+  }
+
+  res.status(201).json({
+    subscription,
+    amount: 10,
+    currency: "USD",
+    duration_months: 12
+  });
+});
+
+router.get("/subscriptions/mine", (req, res) => {
+  const subscriptions = db.prepare(`
+    SELECT s.*,
+      (SELECT json_group_array(json_object(
+        'id',p.id,'amount',p.amount,'currency',p.currency,
+        'method',p.payment_method,'reference',p.payment_reference,
+        'status',p.status,'created_at',p.created_at
+      )) FROM subscription_payments p
+       WHERE p.subscription_id=s.id) AS payments
+    FROM library_subscriptions s
+    WHERE s.user_id=?
+    ORDER BY s.created_at DESC
+  `).all(req.user.id);
+
+  res.json({ subscriptions });
+});
+
+router.get("/subscriptions/:id/payment-info", (req, res) => {
+  const subscription = db.prepare(`
+    SELECT id FROM library_subscriptions
+    WHERE id=? AND user_id=? AND status='pending'
+  `).get(req.params.id, req.user.id);
+
+  if (!subscription)
+    return res.status(404).json({ error: "Demande d'abonnement introuvable." });
+
+  res.json({
+    amount: 10,
+    currency: "USD",
+    whatsapp: process.env.MARKETPLACE_CONTACT_WHATSAPP || null,
+    email: process.env.MARKETPLACE_CONTACT_EMAIL || null
+  });
+});
+
+router.post("/subscriptions/:id/payment", (req, res) => {
+  const subscription = db.prepare(`
+    SELECT id FROM library_subscriptions
+    WHERE id=? AND user_id=? AND status='pending'
+  `).get(req.params.id, req.user.id);
+
+  if (!subscription)
+    return res.status(404).json({ error: "Abonnement en attente introuvable." });
+
+  const { method, reference } = req.body || {};
+  if (!method || !reference)
+    return res.status(400).json({ error: "Moyen et référence de paiement obligatoires." });
+
+  const paymentId = randomUUID();
+  db.prepare(`
+    INSERT INTO subscription_payments
+    (id,subscription_id,amount,currency,payment_method,payment_reference,status)
+    VALUES(?,?,10,'USD',?,?,'pending')
+  `).run(paymentId, subscription.id, String(method).slice(0,80), String(reference).slice(0,200));
+
+  res.status(201).json({
+    message: "Paiement déclaré. En attente de vérification.",
+    payment_id: paymentId
+  });
+});
+
+router.get("/subscriptions/admin/queue", (req, res) => {
+  if (!isManager(req.user.id))
+    return res.status(403).json({ error: "Accès réservé au gestionnaire." });
+
+  const payments = db.prepare(`
+    SELECT p.*,s.user_id,u.full_name
+    FROM subscription_payments p
+    JOIN library_subscriptions s ON s.id=p.subscription_id
+    JOIN users u ON u.id=s.user_id
+    WHERE p.status='pending'
+    ORDER BY p.created_at
+  `).all();
+
+  res.json({ payments });
+});
+
+router.patch("/subscriptions/payments/:paymentId/verify", (req, res) => {
+  if (!isManager(req.user.id))
+    return res.status(403).json({ error: "Accès réservé au gestionnaire." });
+
+  const { decision } = req.body || {};
+  if (!["verified", "rejected"].includes(decision))
+    return res.status(400).json({ error: "Décision invalide." });
+
+  const payment = db.prepare(`
+    SELECT p.*,s.status AS subscription_status
+    FROM subscription_payments p
+    JOIN library_subscriptions s ON s.id=p.subscription_id
+    WHERE p.id=?
+  `).get(req.params.paymentId);
+
+  if (!payment || payment.status !== "pending")
+    return res.status(404).json({ error: "Paiement en attente introuvable." });
+
+  if (payment.subscription_status !== "pending")
+    return res.status(409).json({ error: "Demande d'abonnement non disponible." });
+
+  const transaction = db.transaction(() => {
+    db.prepare(`
+      UPDATE subscription_payments
+      SET status=?,verified_by=?,verified_at=CURRENT_TIMESTAMP
+      WHERE id=?
+    `).run(decision, req.user.id, payment.id);
+
+    if (decision === "verified") {
+      db.prepare(`
+        UPDATE library_subscriptions
+        SET status='active',
+            starts_at=CURRENT_TIMESTAMP,
+            ends_at=datetime(CURRENT_TIMESTAMP,'+12 months')
+        WHERE id=?
+      `).run(payment.subscription_id);
+    }
+  });
+
+  transaction();
+
+  res.json({
+    message: decision === "verified"
+      ? "Paiement vérifié. Abonnement activé pour 12 mois."
+      : "Paiement refusé."
+  });
+});
+
 export default router;

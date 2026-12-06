@@ -41,6 +41,26 @@ CREATE TABLE IF NOT EXISTS memberships (
     FOREIGN KEY (organization_id) REFERENCES organizations(id)
 );
 
+
+CREATE TABLE IF NOT EXISTS organization_invitations (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL,
+    invited_user_id TEXT NOT NULL,
+    invited_by TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member'
+        CHECK (role IN ('member', 'entrepreneur')),
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'accepted', 'rejected')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    responded_at TEXT,
+    FOREIGN KEY (organization_id) REFERENCES organizations(id),
+    FOREIGN KEY (invited_user_id) REFERENCES users(id),
+    FOREIGN KEY (invited_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_invitations_recipient
+ON organization_invitations(invited_user_id, status);
+
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     organization_id TEXT NOT NULL,

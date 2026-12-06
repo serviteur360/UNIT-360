@@ -12,6 +12,7 @@ import tasksRoutes from "./routes/tasks.js";
 import libraryRoutes from "./routes/library.js";
 import libraryGovernanceRoutes from "./routes/library-governance.js";
 import marketplaceRoutes from "./routes/marketplace.js";
+import billingRoutes from "./routes/billing.js";
 import express from "express";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -63,6 +64,7 @@ app.use("/api/tasks", tasksRoutes);
 app.use("/api/library", libraryRoutes);
 app.use("/api/library", libraryGovernanceRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
+app.use("/api/billing", billingRoutes);
 
 // ============================================
 // ROUTES

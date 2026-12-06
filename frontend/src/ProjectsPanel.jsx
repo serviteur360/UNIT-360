@@ -1,3 +1,4 @@
+import BillingPanel from "./BillingPanel.jsx";
 import { useCallback, useEffect, useState } from "react";
 
 const styles = {
@@ -362,6 +363,12 @@ export default function ProjectsPanel({ userId, onBack }) {
               </article>
             ))}
           </section>
+
+          <BillingPanel
+            organizationId={organizationId}
+            role={organizations.find(org => org.id === organizationId)?.role}
+            serviceType="project"
+          />
         </>
       )}
     </main>

@@ -9,11 +9,17 @@ export default function NetworkPanel({ onBack }) {
   const [connections, setConnections] = useState([]);
   const [incomingRequests, setIncomingRequests] = useState([]);
   const [outgoingRequests, setOutgoingRequests] = useState([]);
+  const [organizations, setOrganizations] = useState([]);
+  const [orgInvitations, setOrgInvitations] = useState([]);
+  const [selectedOrgId, setSelectedOrgId] = useState("");
+  const [inviteIdentifier, setInviteIdentifier] = useState("");
+  const [inviteRole, setInviteRole] = useState("member");
   const [actionMessage, setActionMessage] = useState("");
 
 
   useEffect(() => {
     loadConnectionData();
+    loadOrganizationData();
   }, []);
 
   useEffect(() => {
@@ -85,6 +91,80 @@ export default function NetworkPanel({ onBack }) {
     }
   }
 
+
+  async function loadOrganizationData() {
+    const token = localStorage.getItem("unite360_token");
+    if (!token) return;
+    const headers = { Authorization: `Bearer ${token}` };
+
+    try {
+      const [orgResponse, invitationResponse] = await Promise.all([
+        fetch("/api/organizations/mine", { headers }),
+        fetch("/api/organizations/invitations/mine", { headers })
+      ]);
+      const [orgData, invitationData] = await Promise.all([
+        orgResponse.json(), invitationResponse.json()
+      ]);
+      if (!orgResponse.ok || !invitationResponse.ok) {
+        throw new Error("Impossible de charger les invitations professionnelles.");
+      }
+      setOrganizations(orgData.organizations || []);
+      setOrgInvitations(invitationData.invitations || []);
+    } catch (err) {
+      setActionMessage(err.message);
+    }
+  }
+
+  async function inviteOrganizationMember() {
+    const token = localStorage.getItem("unite360_token");
+    if (!selectedOrgId || !inviteIdentifier.trim()) return;
+
+    try {
+      const response = await fetch(
+        `/api/organizations/${selectedOrgId}/invitations`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            identifier: inviteIdentifier.trim(),
+            role: inviteRole
+          })
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Invitation impossible.");
+      setInviteIdentifier("");
+      setActionMessage(data.message);
+    } catch (err) {
+      setActionMessage(err.message);
+    }
+  }
+
+  async function respondToOrganizationInvitation(id, decision) {
+    const token = localStorage.getItem("unite360_token");
+    try {
+      const response = await fetch(
+        `/api/organizations/invitations/${id}/respond`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ decision })
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Opération impossible.");
+      setActionMessage(data.message);
+      await loadOrganizationData();
+    } catch (err) {
+      setActionMessage(err.message);
+    }
+  }
 
   async function sendInvitation(memberId) {
     const token = localStorage.getItem("unite360_token");
@@ -206,6 +286,61 @@ export default function NetworkPanel({ onBack }) {
           {actionMessage}
         </div>
       )}
+
+      <div style={cardStyle}>
+        <h2>Invitations professionnelles</h2>
+        <p>Invitez un compte existant à rejoindre une organisation UNITÉ 360.</p>
+
+        <select
+          value={selectedOrgId}
+          onChange={e => setSelectedOrgId(e.target.value)}
+          style={{ width: "100%", padding: "12px", marginBottom: "10px" }}
+        >
+          <option value="">Choisir une organisation</option>
+          {organizations.filter(o => ["admin", "advisor"].includes(o.role)).map(org => (
+            <option key={org.id} value={org.id}>{org.name}</option>
+          ))}
+        </select>
+
+        <input
+          value={inviteIdentifier}
+          onChange={e => setInviteIdentifier(e.target.value)}
+          placeholder="E-mail ou nom d'utilisateur"
+          style={{ width: "100%", padding: "12px", marginBottom: "10px", boxSizing: "border-box" }}
+        />
+
+        <select
+          value={inviteRole}
+          onChange={e => setInviteRole(e.target.value)}
+          style={{ width: "100%", padding: "12px", marginBottom: "10px" }}
+        >
+          <option value="member">Membre</option>
+          <option value="entrepreneur">Entrepreneur</option>
+        </select>
+
+        <button
+          onClick={inviteOrganizationMember}
+          disabled={!selectedOrgId || !inviteIdentifier.trim()}
+          style={buttonStyle}
+        >
+          Envoyer l'invitation
+        </button>
+
+        <h3>Invitations reçues</h3>
+        {orgInvitations.length === 0 && <p>Aucune invitation professionnelle en attente.</p>}
+        {orgInvitations.map(invitation => (
+          <div key={invitation.id} style={{ marginBottom: "12px" }}>
+            <strong>{invitation.organization_name}</strong>
+            <p>Invité par : {invitation.invited_by_name} — rôle : {invitation.role}</p>
+            <button onClick={() => respondToOrganizationInvitation(invitation.id, "accept")}>
+              Accepter
+            </button>
+            <button onClick={() => respondToOrganizationInvitation(invitation.id, "reject")}>
+              Refuser
+            </button>
+          </div>
+        ))}
+      </div>
 
       <div style={cardStyle}>
         <h3>Mon réseau</h3>

@@ -177,12 +177,21 @@ export default function MarketplacePanel({ onBack }) {
   async function buyerPayment(order) {
     try {
       const info = await call(`/orders/${order.id}/payment-info`);
-      const details = [
-        info.mpesa ? `M-Pesa : ${info.mpesa}` : "",
-        info.whatsapp ? `WhatsApp : ${info.whatsapp}` : "",
-        info.email ? `Email : ${info.email}` : ""
-      ].filter(Boolean).join("\n");
-      window.alert(details || "Le vendeur doit encore configurer ses coordonnées de paiement.");
+      const message = `Bonjour, concernant ma commande UNITÉ 360 ${order.id}, montant ${order.amount} ${order.currency}. Merci de me communiquer les modalités de paiement.`;
+      if (info.mpesa) window.alert(`M-Pesa : ${info.mpesa}`);
+      if (info.whatsapp) {
+        const phone = info.whatsapp.replace(/\\D/g, "");
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank");
+      } else if (info.email) {
+        window.location.href = `mailto:${info.email}?subject=${encodeURIComponent("Commande UNITÉ 360")}&body=${encodeURIComponent(message)}`;
+      } else {
+        window.alert("Coordonnées du vendeur non configurées.");
+      }
+    } catch (e) { setError(e.message); }
+  }
+
+  async function declareBuyerPayment(order) {
+    try {
       const method = window.prompt("Moyen de paiement utilisé (ex. M-Pesa) :");
       if (!method) return;
       const reference = window.prompt("Référence de la transaction :");
@@ -322,10 +331,14 @@ export default function MarketplacePanel({ onBack }) {
               <p>{order.amount} {order.currency} · Quantité : {order.quantity}</p>
               <p>Approbation : {order.approval_status} · Commande : {order.status}</p>
               <p>Paiement : {order.payment_status || "Non déclaré"}</p>
-              {order.approval_status === "approved" && !order.payment_id &&
-                <button style={button(true)} onClick={() => buyerPayment(order)}>Voir les coordonnées et déclarer le paiement</button>}
-              {order.approval_status === "approved" && order.payment_status === "rejected" &&
-                <button style={button(true)} onClick={() => buyerPayment(order)}>Déclarer à nouveau le paiement</button>}
+              {order.approval_status === "approved" && !order.payment_id && <>
+                <button style={button(true)} onClick={() => buyerPayment(order)}>Contacter le vendeur pour les modalités de paiement</button>{" "}
+                <button style={button(false)} onClick={() => declareBuyerPayment(order)}>J’ai effectué le paiement</button>
+              </>}
+              {order.approval_status === "approved" && order.payment_status === "rejected" && <>
+                <button style={button(true)} onClick={() => buyerPayment(order)}>Recontacter le vendeur</button>{" "}
+                <button style={button(false)} onClick={() => declareBuyerPayment(order)}>Déclarer à nouveau le paiement</button>
+              </>}
             </article>
           ))}
         </section>

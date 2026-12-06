@@ -23,6 +23,8 @@ export default function LibraryPanel({ onBack }) {
   const [queue, setQueue] = useState([]);
   const [libraryRole, setLibraryRole] = useState("");
   const [staff, setStaff] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [subscriptionQueue, setSubscriptionQueue] = useState([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState({
@@ -40,6 +42,14 @@ export default function LibraryPanel({ onBack }) {
       const m = await call("/mine");
       setMine(m.publications || []);
       try {
+        const a = await call("/subscriptions/mine");
+        setSubscriptions(a.subscriptions || []);
+      } catch {}
+      try {
+        const q = await call("/subscriptions/admin/queue");
+        setSubscriptionQueue(q.payments || []);
+      } catch {}
+      try {
         const q = await call("/editorial/queue");
         setQueue(q.publications || []);
         setLibraryRole(q.role || "");
@@ -54,6 +64,50 @@ export default function LibraryPanel({ onBack }) {
   }
 
   useEffect(() => { load(); }, []);
+
+  async function requestSubscription() {
+    try {
+      const result = await call("/subscriptions", {method:"POST", body:"{}"});
+      const id = result.subscription.id;
+      const info = await call(`/subscriptions/${id}/payment-info`);
+      const message = `Bonjour, je souhaite régler mon abonnement annuel à la bibliothèque UNITÉ 360 de 10 USD. Merci de me communiquer les modalités de paiement.`;
+      if (info.whatsapp) {
+        const phone = info.whatsapp.replace(/\\D/g, "");
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank");
+      } else if (info.email) {
+        window.location.href = `mailto:${info.email}?subject=${encodeURIComponent("Abonnement bibliothèque UNITÉ 360")}&body=${encodeURIComponent(message)}`;
+      } else {
+        setMessage("Demande créée. Les coordonnées du gestionnaire ne sont pas configurées.");
+      }
+      await load();
+      setMessage("Demande d'abonnement créée : 10 USD pour 12 mois. Contactez le gestionnaire pour payer.");
+    } catch(e) { setError(e.message); }
+  }
+
+  async function declareSubscriptionPayment(id) {
+    try {
+      const method = window.prompt("Moyen de paiement utilisé :");
+      if (!method) return;
+      const reference = window.prompt("Référence de la transaction :");
+      if (!reference) return;
+      await call(`/subscriptions/${id}/payment`, {
+        method:"POST",
+        body:JSON.stringify({method,reference})
+      });
+      setMessage("Paiement déclaré, en attente de vérification.");
+      await load();
+    } catch(e) { setError(e.message); }
+  }
+
+  async function verifySubscriptionPayment(id, decision) {
+    try {
+      await call(`/subscriptions/payments/${id}/verify`, {
+        method:"PATCH", body:JSON.stringify({decision})
+      });
+      setMessage(decision === "verified" ? "Paiement vérifié : abonnement activé pour 12 mois." : "Paiement refusé.");
+      await load();
+    } catch(e) { setError(e.message); }
+  }
 
   async function create(e) {
     e.preventDefault();
@@ -190,14 +244,15 @@ export default function LibraryPanel({ onBack }) {
     <h2>Bibliothèque & Maison d'édition</h2>
     <p>Ouvrages, manuscrits, publications scientifiques et gouvernance éditoriale.</p>
 
-    {["catalog","mine","create","queue","staff"].map(t =>
+    {["catalog","mine","create","queue","staff","subscription"].map(t =>
       <button key={t} style={button} onClick={() => setTab(t)}>
         {{
           catalog: "Catalogue",
           mine: "Mes manuscrits",
           create: "Déposer un manuscrit",
           queue: "Espace éditorial",
-          staff: "Équipe éditoriale"
+          staff: "Équipe éditoriale",
+          subscription: "Abonnement annuel"
         }[t]}
       </button>
     )}
@@ -205,7 +260,31 @@ export default function LibraryPanel({ onBack }) {
     {message && <p style={{color:"#72e0a8"}}>{message}</p>}
     {error && <p style={{color:"#ff9999"}}>{error}</p>}
 
-    {tab === "catalog" && catalog.length === 0 && <p style={card}>Le catalogue est actuellement vide. Les ouvrages seront affichés après leur publication.</p>}
+
+    {tab === "subscription" && <section style={card}>
+      <h3>Abonnement annuel à la bibliothèque</h3>
+      <p><strong>10 USD / 12 mois</strong></p>
+      <p>Le paiement est vérifié manuellement avant activation.</p>
+      <button style={button} onClick={requestSubscription}>Demander mon abonnement</button>
+      <h3>Mes abonnements</h3>
+      {!subscriptions.length && <p>Aucune demande enregistrée.</p>}
+      {subscriptions.map(sub => <article key={sub.id} style={card}>
+        <p>Statut : <strong>{sub.status}</strong></p>
+        <p>Début : {sub.starts_at || "Non activé"} · Fin : {sub.ends_at || "—"}</p>
+        {sub.status === "pending" &&
+          <button style={button} onClick={() => declareSubscriptionPayment(sub.id)}>J'ai effectué le paiement</button>}
+      </article>)}
+      {subscriptionQueue.length > 0 && <>
+        <h3>Vérification des paiements — Gestionnaire</h3>
+        {subscriptionQueue.map(pay => <article key={pay.id} style={card}>
+          <p>{pay.full_name} · {pay.amount} {pay.currency}</p>
+          <p>{pay.payment_method} · Référence : {pay.payment_reference}</p>
+          <button style={button} onClick={() => verifySubscriptionPayment(pay.id,"verified")}>Valider et activer</button>{" "}
+          <button style={button} onClick={() => verifySubscriptionPayment(pay.id,"rejected")}>Refuser</button>
+        </article>)}
+      </>}
+    </section>}
+\n    {tab === "catalog" && catalog.length === 0 && <p style={card}>Le catalogue est actuellement vide. Les ouvrages seront affichés après leur publication.</p>}
     {tab === "catalog" && catalog.map(p => <article key={p.id} style={card}>
       <h3>{p.title}</h3>
       <p>{p.subtitle}</p>

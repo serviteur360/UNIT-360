@@ -5,8 +5,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "prestart": "node src/db/init-core.js && node src/db/init-pme.js && node src/db/init-intelligence.js && node src/db/init-library.js && node src/db/init-library-governance.js && node src/db/init-marketplace.js",
-    "predev": "node src/db/init-core.js && node src/db/init-pme.js && node src/db/init-intelligence.js && node src/db/init-library.js && node src/db/init-library-governance.js && node src/db/init-marketplace.js"
+    "prestart": "node src/db/init-core.js && node src/db/init-pme.js && node src/db/init-intelligence.js && node src/db/init-library.js && node src/db/init-library-governance.js && node src/db/init-marketplace.js && node src/db/init-billing.js",
+    "predev": "node src/db/init-core.js && node src/db/init-pme.js && node src/db/init-intelligence.js && node src/db/init-library.js && node src/db/init-library-governance.js && node src/db/init-marketplace.js && node src/db/init-billing.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
