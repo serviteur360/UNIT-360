@@ -9,6 +9,9 @@ import intelligenceRoutes from "./routes/intelligence.js";
 import organizationsRoutes from "./routes/organizations.js";
 import projectsRoutes from "./routes/projects.js";
 import tasksRoutes from "./routes/tasks.js";
+import libraryRoutes from "./routes/library.js";
+import libraryGovernanceRoutes from "./routes/library-governance.js";
+import marketplaceRoutes from "./routes/marketplace.js";
 import express from "express";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -57,6 +60,9 @@ app.use("/api/intelligence", intelligenceRoutes);
 app.use("/api/organizations", organizationsRoutes);
 app.use("/api/projects", projectsRoutes);
 app.use("/api/tasks", tasksRoutes);
+app.use("/api/library", libraryRoutes);
+app.use("/api/library", libraryGovernanceRoutes);
+app.use("/api/marketplace", marketplaceRoutes);
 
 // ============================================
 // ROUTES

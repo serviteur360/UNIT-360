@@ -5,6 +5,8 @@ import PmePanel from './PmePanel.jsx';
 import KethaPanel from './KethaPanel.jsx';
 import ProjectsPanel from './ProjectsPanel.jsx';
 import TasksPanel from './TasksPanel.jsx';
+import MarketplacePanel from './MarketplacePanel.jsx';
+import LibraryPanel from './LibraryPanel.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
@@ -35,6 +37,8 @@ function App() {
   const [showKetha, setShowKetha] = useState(false);
   const [showProjects, setShowProjects] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
+  const [showMarketplace, setShowMarketplace] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
 
   useEffect(() => {
     checkBackend();
@@ -294,7 +298,11 @@ function App() {
           </section>
         )}
 
-        {currentUser && showTasks ? (
+        {currentUser && showLibrary ? (
+          <LibraryPanel onBack={() => setShowLibrary(false)} />
+        ) : currentUser && showMarketplace ? (
+          <MarketplacePanel onBack={() => setShowMarketplace(false)} />
+        ) : currentUser && showTasks ? (
           <TasksPanel
             userId={currentUser.id}
             onBack={() => setShowTasks(false)}
@@ -509,9 +517,38 @@ function App() {
             />
 
             <Module
+              icon="📚"
+              title="Bibliothèque & Édition"
+              text="Découvrez les ouvrages, déposez vos manuscrits et suivez le processus éditorial."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                setShowMarketplace(false);
+                setShowTasks(false);
+                setShowProjects(false);
+                setShowLibrary(true);
+              }}
+            />
+
+            <Module
               icon="🛒"
               title="Marketplace"
               text="Valorisez vos produits, services et compétences."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                setShowProfile(false);
+                setShowNetwork(false);
+                setShowPme(false);
+                setShowKetha(false);
+                setShowProjects(false);
+                setShowTasks(false);
+                setShowMarketplace(true);
+              }}
             />
 
           </div>
