@@ -200,4 +200,141 @@ router.delete("/:id", requireOrganizationMembership, (req, res) => {
   }
 });
 
+
+// Créer un projet à partir d'un diagnostic partagé
+router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
+  let transaction = false;
+
+  try {
+    const { diagnosticId } = req.body || {};
+
+    if (typeof diagnosticId !== "string" || !diagnosticId.trim()) {
+      return res.status(400).json({ error: "Diagnostic requis." });
+    }
+
+    const diagnostic = db.prepare(`
+      SELECT * FROM pme_diagnostics
+      WHERE id = ? AND organization_id = ?
+    `).get(diagnosticId, req.organizationId);
+
+    if (!diagnostic) {
+      return res.status(404).json({ error: "Diagnostic introuvable." });
+    }
+
+    if (diagnostic.confidentiality !== "organization") {
+      return res.status(403).json({
+        error: "Seuls les diagnostics partagés peuvent générer un projet."
+      });
+    }
+
+    const canManage =
+      diagnostic.created_by === req.user.id ||
+      ["admin", "advisor"].includes(req.membership.role);
+
+    if (!canManage) {
+      return res.status(403).json({
+        error: "Vous ne pouvez pas transformer ce diagnostic en projet."
+      });
+    }
+
+    const projectId = randomUUID();
+    const projectTitle = diagnostic.title.slice(0, 190);
+    const projectDescription = [
+      "Projet issu du diagnostic PME : " + diagnostic.title,
+      diagnostic.summary || "",
+      "Référence du diagnostic : " + diagnostic.id
+    ].filter(Boolean).join("\n\n");
+
+    db.exec("BEGIN IMMEDIATE");
+    transaction = true;
+
+    db.prepare(`
+      INSERT INTO projects (
+        id, organization_id, title, description, status, owner_id
+      ) VALUES (?, ?, ?, ?, 'active', ?)
+    `).run(
+      projectId,
+      req.organizationId,
+      projectTitle,
+      projectDescription,
+      req.user.id
+    );
+
+    db.prepare(`
+      INSERT INTO project_diagnostics (
+        project_id, diagnostic_id, linked_by
+      ) VALUES (?, ?, ?)
+    `).run(projectId, diagnostic.id, req.user.id);
+
+    const actions = db.prepare(`
+      SELECT a.*, i.description AS finding_description,
+             i.recommendation AS finding_recommendation
+      FROM pme_diagnostic_actions a
+      LEFT JOIN pme_diagnostic_items i ON i.id = a.item_id
+      WHERE a.diagnostic_id = ?
+      ORDER BY a.created_at ASC
+    `).all(diagnostic.id);
+
+    const insertTask = db.prepare(`
+      INSERT OR IGNORE INTO tasks (
+        id, organization_id, project_id, title, description,
+        status, assigned_to, due_date, created_by,
+        source_action_id, source_item_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    let createdTasks = 0;
+
+    for (const action of actions) {
+      const description = [
+        action.description || "",
+        action.finding_description
+          ? "Constat d'origine : " + action.finding_description : "",
+        action.finding_recommendation
+          ? "Recommandation : " + action.finding_recommendation : "",
+        "Action source : " + action.id
+      ].filter(Boolean).join("\n\n");
+
+      const result = insertTask.run(
+        randomUUID(),
+        req.organizationId,
+        projectId,
+        action.title.slice(0, 200),
+        description.slice(0, 10000),
+        action.status === "in_progress" ? "in_progress" :
+          action.status === "completed" ? "completed" :
+          action.status === "cancelled" ? "cancelled" : "pending",
+        action.responsible_user_id,
+        action.due_date,
+        req.user.id,
+        action.id,
+        action.item_id
+      );
+
+      createdTasks += Number(result.changes || 0);
+    }
+
+    db.exec("COMMIT");
+    transaction = false;
+
+    return res.status(201).json({
+      message: "Projet créé à partir du diagnostic.",
+      project: findProject(projectId, req.organizationId),
+      diagnosticId: diagnostic.id,
+      actionsFound: actions.length,
+      tasksCreated: createdTasks
+    });
+
+  } catch (error) {
+    if (transaction) {
+      try { db.exec("ROLLBACK"); } catch {}
+    }
+
+    console.error("Erreur création projet depuis diagnostic :", error);
+    return res.status(500).json({
+      error: "Impossible de créer le projet depuis ce diagnostic."
+    });
+  }
+});
+
 export default router;

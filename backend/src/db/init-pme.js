@@ -140,6 +140,40 @@ try {
       db.exec("ALTER TABLE pme_diagnostic_actions ADD COLUMN learning TEXT");
     }
 
+
+    // Liaison traçable entre diagnostics, projets et tâches
+    const taskColumns = new Set(
+      db.prepare("PRAGMA table_info(tasks)").all().map(c => c.name)
+    );
+
+    if (!taskColumns.has("source_action_id")) {
+      db.exec("ALTER TABLE tasks ADD COLUMN source_action_id TEXT");
+    }
+
+    if (!taskColumns.has("source_item_id")) {
+      db.exec("ALTER TABLE tasks ADD COLUMN source_item_id TEXT");
+    }
+
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_source_action
+      ON tasks(source_action_id)
+      WHERE source_action_id IS NOT NULL;
+
+      CREATE TABLE IF NOT EXISTS project_diagnostics (
+        project_id TEXT NOT NULL,
+        diagnostic_id TEXT NOT NULL,
+        linked_by TEXT NOT NULL,
+        linked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (project_id, diagnostic_id),
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+        FOREIGN KEY (diagnostic_id) REFERENCES pme_diagnostics(id) ON DELETE CASCADE,
+        FOREIGN KEY (linked_by) REFERENCES users(id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_project_diagnostics_diagnostic
+      ON project_diagnostics(diagnostic_id);
+    `);
+
     console.log("UNITÉ 360 PME : tables de diagnostic vérifiées.");
 } finally {
   db.close();
