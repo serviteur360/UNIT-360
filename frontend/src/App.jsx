@@ -43,6 +43,7 @@ function App() {
   const [showLibrary, setShowLibrary] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
   const [showSocial, setShowSocial] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
 
   useEffect(() => {
     checkBackend();
@@ -203,71 +204,174 @@ function App() {
     setAuthMessage('');
   }
 
+  function goToSection(id) {
+    setShowMenu(false);
+    setShowProfile(false);
+    setShowNetwork(false);
+    setShowPme(false);
+    setShowKetha(false);
+    setShowProjects(false);
+    setShowTasks(false);
+    setShowMarketplace(false);
+    setShowLibrary(false);
+    setShowMessages(false);
+    setShowSocial(false);
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  }
+
+  function openKethaFromMenu() {
+    setShowMenu(false);
+    if (!currentUser) {
+      openAuth('login');
+      return;
+    }
+    setShowProfile(false);
+    setShowNetwork(false);
+    setShowPme(false);
+    setShowProjects(false);
+    setShowTasks(false);
+    setShowMarketplace(false);
+    setShowLibrary(false);
+    setShowMessages(false);
+    setShowSocial(false);
+    setShowKetha(true);
+  }
+
   return (
-    <div style={styles.page}>
+    <div id="top" style={styles.page}>
 
       <header style={styles.header}>
-
         <div>
           <div style={styles.logo}>
             UNITÉ <span style={styles.logoAccent}>360</span>
           </div>
-
-          <div style={styles.tagline}>
-            Au sommet repose l’unité
-          </div>
+          <div style={styles.tagline}>Au sommet repose l’unité</div>
         </div>
 
         <div style={styles.headerRight}>
-
-          <div style={styles.status}>
-            {status}
-          </div>
+          <div style={styles.status}>{status}</div>
 
           {currentUser ? (
             <div style={styles.userHeader}>
-
-              <span style={styles.userName}>
-                {currentUser.fullName}
-              </span>
-
+              <span style={styles.userName}>{currentUser.fullName}</span>
               <button
-                onClick={() => setShowProfile(value => !value)}
+                onClick={() => {
+                  setShowMenu(false);
+                  goToSection('top');
+                  setShowProfile(true);
+                }}
                 style={styles.loginButton}
               >
-                {showProfile ? 'Accueil' : 'Mon profil'}
+                Mon profil
               </button>
-
-              <button
-                onClick={logout}
-                style={styles.logoutButton}
-              >
-                Déconnexion
-              </button>
-
             </div>
           ) : (
             <div style={styles.authButtons}>
-
-              <button
-                onClick={() => openAuth('login')}
-                style={styles.loginButton}
-              >
+              <button onClick={() => openAuth('login')} style={styles.loginButton}>
                 Se connecter
               </button>
-
-              <button
-                onClick={() => openAuth('register')}
-                style={styles.registerButton}
-              >
+              <button onClick={() => openAuth('register')} style={styles.registerButton}>
                 Créer un compte
               </button>
-
             </div>
           )}
 
-        </div>
+          <div style={{ position: 'relative' }}>
+            <button
+              onClick={() => setShowMenu(value => !value)}
+              aria-label="Ouvrir le menu principal"
+              aria-expanded={showMenu}
+              style={{
+                border: '1px solid #39415d',
+                borderRadius: '10px',
+                background: '#131a2e',
+                color: '#ffffff',
+                fontSize: '27px',
+                lineHeight: '1',
+                padding: '7px 13px',
+                cursor: 'pointer'
+              }}
+            >
+              ⋮
+            </button>
 
+            {showMenu && (
+              <nav style={{
+                position: 'absolute',
+                top: '48px',
+                right: '0',
+                width: 'min(310px, calc(100vw - 35px))',
+                maxHeight: '75vh',
+                overflowY: 'auto',
+                padding: '12px',
+                border: '1px solid #39466c',
+                borderRadius: '14px',
+                background: '#131a2e',
+                boxShadow: '0 16px 40px rgba(0,0,0,0.45)',
+                zIndex: 1000
+              }}>
+                <button onClick={() => goToSection('top')}
+                style={menuItemStyle}>⌂ Accueil</button>
+
+                <button onClick={() => goToSection('about')} style={menuItemStyle}>
+                  Qui sommes-nous ?
+                </button>
+
+                <div style={menuGroupStyle}>NOS TROIS UNIVERS</div>
+                <button onClick={() => goToSection('apprendre')} style={menuItemStyle}>
+                  📚 APPRENDRE — Académie, Bibliothèque
+                </button>
+                <button onClick={() => goToSection('cooperer')} style={menuItemStyle}>
+                  🤝 COOPÉRER — Réseau, Social, Messagerie, Projets, Tâches
+                </button>
+                <button onClick={() => goToSection('entreprendre')} style={menuItemStyle}>
+                  🚀 ENTREPRENDRE — PME, Idées, Marketplace
+                </button>
+
+                <div style={menuGroupStyle}>INTELLIGENCE TRANSVERSALE</div>
+                <button onClick={openKethaFromMenu} style={menuItemStyle}>
+                  🧠 KETHA
+                </button>
+
+                <div style={menuGroupStyle}>MON ESPACE</div>
+                {currentUser ? (
+                  <>
+                    <button onClick={() => {
+                      setShowMenu(false);
+                      setShowNetwork(false);
+                      setShowPme(false);
+                      setShowKetha(false);
+                      setShowProjects(false);
+                      setShowTasks(false);
+                      setShowMarketplace(false);
+                      setShowLibrary(false);
+                      setShowMessages(false);
+                      setShowSocial(false);
+                      setShowProfile(true);
+                    }} style={menuItemStyle}>👤 Mon profil</button>
+                    <button onClick={() => {
+                      setShowMenu(false);
+                      logout();
+                    }} style={menuItemStyle}>↪ Déconnexion</button>
+                  </>
+                ) : (
+                  <>
+                    <button onClick={() => {
+                      setShowMenu(false);
+                      openAuth('login');
+                    }} style={menuItemStyle}>Se connecter</button>
+                    <button onClick={() => {
+                      setShowMenu(false);
+                      openAuth('register');
+                    }} style={menuItemStyle}>Créer un compte</button>
+                  </>
+                )}
+              </nav>
+            )}
+          </div>
+        </div>
       </header>
 
       <main>
@@ -420,15 +524,129 @@ function App() {
 
         </section>
 
-        <section id="modules">
 
-          <h2 style={styles.sectionTitle}>
-            Un espace pour construire
-          </h2>
+<section id="about" style={{
+  maxWidth: "1200px",
+  margin: "35px auto 55px",
+  padding: "42px 24px",
+  scrollMarginTop: "25px"
+}}>
+  <p style={{color:"#8ea2ff",fontWeight:"700",letterSpacing:"2px"}}>
+    NOTRE IDENTITÉ
+  </p>
+  <h2 style={{fontSize:"32px",margin:"10px 0 18px"}}>
+    Qui sommes-nous ?
+  </h2>
+  <p style={{color:"#c0c9dc",fontSize:"17px",lineHeight:"1.9",maxWidth:"900px"}}>
+    UNITÉ 360 est un écosystème humain intelligent qui relie les personnes,
+    les connaissances, les organisations et les initiatives. Il vise à
+    transformer les idées et les compétences en actions concrètes,
+    en résultats mesurables et en prospérité partagée.
+  </p>
 
-          <div style={styles.modules}>
+  <div style={{
+    display:"grid",
+    gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",
+    gap:"16px",
+    marginTop:"28px"
+  }}>
+    <div style={aboutCardStyle}>
+      <h3 style={aboutTitleStyle}>Notre vision</h3>
+      <p style={aboutTextStyle}>La prospérité partagée : construire un avenir où chacun peut contribuer et progresser.</p>
+    </div>
+    <div style={aboutCardStyle}>
+      <h3 style={aboutTitleStyle}>Notre mission</h3>
+      <p style={aboutTextStyle}>Créer la paix par l’entrepreneuriat, la coopération et la transformation locale.</p>
+    </div>
+    <div style={aboutCardStyle}>
+      <h3 style={aboutTitleStyle}>Notre principe</h3>
+      <p style={aboutTextStyle}>Personne ne prospère seul. La réussite durable se construit ensemble.</p>
+    </div>
+    <div style={aboutCardStyle}>
+      <h3 style={aboutTitleStyle}>Notre démarche</h3>
+      <p style={aboutTextStyle}>Observer, comprendre, décider, agir, mesurer et apprendre.</p>
+    </div>
+  </div>
+</section>
 
-            <Module
+<section id="modules" style={{paddingTop:"20px",paddingBottom:"50px"}}>
+  <h2 style={{
+    maxWidth:"1200px",margin:"0 auto 12px",padding:"0 24px",
+    fontSize:"34px"
+  }}>
+    Les trois univers de UNITÉ 360
+  </h2>
+  <p style={{
+    maxWidth:"1200px",margin:"0 auto 42px",padding:"0 24px",
+    color:"#9da7bd",lineHeight:"1.7"
+  }}>
+    Apprendre, unir les capacités et entreprendre pour créer une prospérité partagée.
+  </p>
+
+      <div style={{
+        maxWidth: "1200px", margin: "0 auto 42px",
+        padding: "0 24px"
+      }}>
+        <p style={{color:"#8ea2ff",fontWeight:"700",letterSpacing:"2px"}}>
+          01 — DÉVELOPPER LES CAPACITÉS
+        </p>
+        <h3 id="apprendre" style={{fontSize:"27px",margin:"8px 0",scrollMarginTop:"25px"}}>APPRENDRE</h3>
+        <p style={{color:"#9da7bd",lineHeight:"1.6",marginBottom:"22px"}}>
+          Acquérir des connaissances, développer des compétences et transmettre le savoir.
+        </p>
+      </div>
+
+      <div style={{
+        maxWidth: "1200px", margin: "0 auto",
+        padding: "0 24px",
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+        gap: "18px"
+      }}>
+        <Module status="En développement"
+              icon="🎓"
+              title="Académie"
+              text="Apprenez, développez vos compétences et transmettez votre savoir."
+            />
+<Module
+              icon="📚"
+              title="Bibliothèque & Édition"
+              text="Découvrez les ouvrages, déposez vos manuscrits et suivez le processus éditorial."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                setShowMarketplace(false);
+                setShowTasks(false);
+                setShowProjects(false);
+                setShowLibrary(true);
+              }}
+            />
+      </div>
+
+
+      <div style={{
+        maxWidth: "1200px", margin: "0 auto 42px",
+        padding: "0 24px"
+      }}>
+        <p style={{color:"#8ea2ff",fontWeight:"700",letterSpacing:"2px"}}>
+          02 — UNIR LES FORCES
+        </p>
+        <h3 id="cooperer" style={{fontSize:"27px",margin:"8px 0",scrollMarginTop:"25px"}}>COOPÉRER</h3>
+        <p style={{color:"#9da7bd",lineHeight:"1.6",marginBottom:"22px"}}>
+          Relier les personnes, les organisations et les équipes pour réaliser des projets communs.
+        </p>
+      </div>
+
+      <div style={{
+        maxWidth: "1200px", margin: "0 auto",
+        padding: "0 24px",
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+        gap: "18px"
+      }}>
+        <Module
               icon="👥"
               title="Réseau"
               text="Construisez votre réseau humain et professionnel."
@@ -441,8 +659,7 @@ function App() {
                 setShowNetwork(true);
               }}
             />
-
-            <Module
+<Module
               icon="🌐"
               title="Réseau social"
               text="Publiez, partagez des photos et vidéos, réagissez et échangez avec la communauté."
@@ -460,8 +677,7 @@ function App() {
                 setShowSocial(true);
               }}
             />
-
-            <Module
+<Module
               icon="💬"
               title="Messagerie"
               text="Échangez en privé avec vos connexions et dans les groupes de vos organisations."
@@ -478,26 +694,15 @@ function App() {
                 setShowMessages(true);
               }}
             />
-
-            <Module
-              icon="🏢"
-              title="Gestion des PME"
-              text="Enregistrez, consultez et accompagnez les entreprises."
-              onClick={() => {
-                if (!currentUser) {
-                  setAuthMode("login");
-                  return;
-                }
-                setShowProfile(false);
-                setShowNetwork(false);
-                setShowPme(true);
-              }}
+<Module status="En développement"
+              icon="🤝"
+              title="Coopération"
+              text="Transformez les connexions en collaborations concrètes."
             />
-
-            <Module
-              icon="🧠"
-              title="KETHA"
-              text="Transformez les observations et les connaissances en décisions, actions et résultats mesurables."
+<Module
+              icon="🚀"
+              title="Projets"
+              text="Créez et développez des projets avec votre communauté."
               onClick={() => {
                 if (!currentUser) {
                   setAuthMode("login");
@@ -506,23 +711,11 @@ function App() {
                 setShowProfile(false);
                 setShowNetwork(false);
                 setShowPme(false);
-                setShowKetha(true);
+                setShowKetha(false);
+                setShowProjects(true);
               }}
             />
-
-            <Module
-              icon="💡"
-              title="Idées"
-              text="Partagez vos idées et trouvez des personnes capables de les développer."
-            />
-
-            <Module
-              icon="🤝"
-              title="Coopération"
-              text="Transformez les connexions en collaborations concrètes."
-            />
-
-            <Module
+<Module
               icon="📋"
               title="Tâches"
               text="Organisez le travail, attribuez les responsabilités et suivez les réalisations."
@@ -539,11 +732,33 @@ function App() {
                 setShowTasks(true);
               }}
             />
+      </div>
 
-            <Module
-              icon="🚀"
-              title="Projets"
-              text="Créez et développez des projets avec votre communauté."
+
+      <div style={{
+        maxWidth: "1200px", margin: "0 auto 42px",
+        padding: "0 24px"
+      }}>
+        <p style={{color:"#8ea2ff",fontWeight:"700",letterSpacing:"2px"}}>
+          03 — CRÉER DE LA VALEUR
+        </p>
+        <h3 id="entreprendre" style={{fontSize:"27px",margin:"8px 0",scrollMarginTop:"25px"}}>ENTREPRENDRE & TRANSFORMER</h3>
+        <p style={{color:"#9da7bd",lineHeight:"1.6",marginBottom:"22px"}}>
+          Accompagner les PME, valoriser les offres et transformer les opportunités en réalisations.
+        </p>
+      </div>
+
+      <div style={{
+        maxWidth: "1200px", margin: "0 auto",
+        padding: "0 24px",
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+        gap: "18px"
+      }}>
+        <Module
+              icon="🏢"
+              title="Gestion des PME"
+              text="Enregistrez, consultez et accompagnez les entreprises."
               onClick={() => {
                 if (!currentUser) {
                   setAuthMode("login");
@@ -551,35 +766,15 @@ function App() {
                 }
                 setShowProfile(false);
                 setShowNetwork(false);
-                setShowPme(false);
-                setShowKetha(false);
-                setShowProjects(true);
+                setShowPme(true);
               }}
             />
-
-            <Module
-              icon="🎓"
-              title="Académie"
-              text="Apprenez, développez vos compétences et transmettez votre savoir."
+<Module status="En développement"
+              icon="💡"
+              title="Idées"
+              text="Partagez vos idées et trouvez des personnes capables de les développer."
             />
-
-            <Module
-              icon="📚"
-              title="Bibliothèque & Édition"
-              text="Découvrez les ouvrages, déposez vos manuscrits et suivez le processus éditorial."
-              onClick={() => {
-                if (!currentUser) {
-                  setAuthMode("login");
-                  return;
-                }
-                setShowMarketplace(false);
-                setShowTasks(false);
-                setShowProjects(false);
-                setShowLibrary(true);
-              }}
-            />
-
-            <Module
+<Module
               icon="🛒"
               title="Marketplace"
               text="Valorisez vos produits, services et compétences."
@@ -597,12 +792,44 @@ function App() {
                 setShowMarketplace(true);
               }}
             />
+      </div>
 
-          </div>
 
-        </section>
+  <div style={{
+    maxWidth:"1152px",margin:"55px auto 20px",padding:"30px 24px",
+    borderRadius:"20px",border:"1px solid #39466c",
+    background:"linear-gradient(135deg,#151e38,#17142d)"
+  }}>
+    <p style={{color:"#8ea2ff",fontWeight:"700",letterSpacing:"2px"}}>
+      INTELLIGENCE TRANSVERSALE
+    </p>
+    <h3 style={{fontSize:"28px",margin:"10px 0"}}>KETHA — Intelligence collective</h3>
+    <p style={{color:"#c0c9dc",lineHeight:"1.8"}}>
+      Observer → Comprendre → Décider → Agir → Mesurer → Apprendre.
+      KETHA relie les connaissances, les décisions et les résultats
+      dans les trois univers de UNITÉ 360.
+    </p>
+    <div style={{maxWidth:"350px",marginTop:"22px"}}>
+      <Module
+        icon="🧠"
+        title="Accéder à KETHA"
+        text="Transformez les observations et les connaissances en décisions, actions et résultats mesurables."
+        onClick={() => {
+          if (!currentUser) {
+            setAuthMode("login");
+            return;
+          }
+          setShowProfile(false);
+          setShowNetwork(false);
+          setShowPme(false);
+          setShowKetha(true);
+        }}
+      />
+    </div>
+  </div>
+</section>
 
-        <section style={styles.dashboard}>
+<section style={styles.dashboard}>
 
           <div>
 
@@ -844,7 +1071,7 @@ function Step({ number, title, text }) {
 }
 
 
-function Module({ icon, title, text, onClick }) {
+function Module({ icon, title, text, onClick, status }) {
   return (
     <div
       style={{
@@ -863,6 +1090,17 @@ function Module({ icon, title, text, onClick }) {
       <h3 style={styles.moduleTitle}>
         {title}
       </h3>
+
+      {status && (
+        <span style={{
+          display:"inline-block",marginBottom:"12px",
+          padding:"5px 9px",borderRadius:"20px",
+          background:"#332b1b",color:"#f2c879",
+          fontSize:"11px",fontWeight:"700"
+        }}>
+          {status}
+        </span>
+      )}
 
       <p style={styles.moduleText}>
         {text}
@@ -889,6 +1127,50 @@ function Stat({ value, label }) {
   );
 }
 
+
+const aboutCardStyle = {
+  padding: "22px",
+  borderRadius: "14px",
+  border: "1px solid #303b59",
+  background: "#121a30"
+};
+
+const aboutTitleStyle = {
+  margin: "0 0 10px",
+  color: "#8ea2ff",
+  fontSize: "18px"
+};
+
+const aboutTextStyle = {
+  margin: 0,
+  color: "#c0c9dc",
+  lineHeight: "1.7",
+  fontSize: "14px"
+};
+
+const menuItemStyle = {
+  display: 'block',
+  width: '100%',
+  padding: '12px 10px',
+  border: 'none',
+  borderRadius: '8px',
+  background: 'transparent',
+  color: '#e8ecf7',
+  textAlign: 'left',
+  fontSize: '14px',
+  lineHeight: '1.5',
+  cursor: 'pointer'
+};
+
+const menuGroupStyle = {
+  margin: '12px 8px 5px',
+  paddingTop: '10px',
+  borderTop: '1px solid #303b59',
+  color: '#8ea2ff',
+  fontSize: '10px',
+  fontWeight: '700',
+  letterSpacing: '1.3px'
+};
 
 const styles = {
 
