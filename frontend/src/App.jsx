@@ -33,17 +33,17 @@ function App() {
   const [authError, setAuthError] = useState('');
   const [authMessage, setAuthMessage] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
-  const [showNetwork, setShowNetwork] = useState(false);
-  const [showPme, setShowPme] = useState(false);
-  const [showKetha, setShowKetha] = useState(false);
-  const [showProjects, setShowProjects] = useState(false);
-  const [showTasks, setShowTasks] = useState(false);
-  const [showMarketplace, setShowMarketplace] = useState(false);
-  const [showLibrary, setShowLibrary] = useState(false);
-  const [showMessages, setShowMessages] = useState(false);
-  const [showSocial, setShowSocial] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [activePanel, setActivePanel] = useState(null);
+
+  function openPanel(name) {
+    setShowMenu(false);
+    setActivePanel(name);
+  }
+
+  function closePanel() {
+    setActivePanel(null);
+  }
 
   useEffect(() => {
     checkBackend();
@@ -191,31 +191,24 @@ function App() {
     localStorage.removeItem('unite360_token');
     localStorage.removeItem('unite360_user');
 
+    closePanel();
     setCurrentUser(null);
-    setShowProfile(false);
-    setShowNetwork(false);
-    setShowMessages(false);
-    setShowSocial(false);
-    setShowPme(false);
-    setShowKetha(false);
-    setShowProjects(false);
-    setAuthMode(null);
+
+
+
+setAuthMode(null);
     setAuthError('');
     setAuthMessage('');
   }
 
   function goToSection(id) {
     setShowMenu(false);
-    setShowProfile(false);
-    setShowNetwork(false);
-    setShowPme(false);
-    setShowKetha(false);
-    setShowProjects(false);
-    setShowTasks(false);
-    setShowMarketplace(false);
-    setShowLibrary(false);
-    setShowMessages(false);
-    setShowSocial(false);
+    closePanel();
+
+
+
+
+
     setTimeout(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
@@ -227,16 +220,11 @@ function App() {
       openAuth('login');
       return;
     }
-    setShowProfile(false);
-    setShowNetwork(false);
-    setShowPme(false);
-    setShowProjects(false);
-    setShowTasks(false);
-    setShowMarketplace(false);
-    setShowLibrary(false);
-    setShowMessages(false);
-    setShowSocial(false);
-    setShowKetha(true);
+
+
+
+
+openPanel('ketha');
   }
 
   return (
@@ -260,7 +248,7 @@ function App() {
                 onClick={() => {
                   setShowMenu(false);
                   goToSection('top');
-                  setShowProfile(true);
+                  openPanel('profile');
                 }}
                 style={styles.loginButton}
               >
@@ -340,16 +328,11 @@ function App() {
                   <>
                     <button onClick={() => {
                       setShowMenu(false);
-                      setShowNetwork(false);
-                      setShowPme(false);
-                      setShowKetha(false);
-                      setShowProjects(false);
-                      setShowTasks(false);
-                      setShowMarketplace(false);
-                      setShowLibrary(false);
-                      setShowMessages(false);
-                      setShowSocial(false);
-                      setShowProfile(true);
+
+
+
+
+openPanel('profile');
                     }} style={menuItemStyle}>👤 Mon profil</button>
                     <button onClick={() => {
                       setShowMenu(false);
@@ -408,38 +391,29 @@ function App() {
           </section>
         )}
 
-        {currentUser && showSocial ? (
-          <SocialFeedPanel onBack={() => setShowSocial(false)} />
-        ) : currentUser && showMessages ? (
-          <MessagesPanel onBack={() => setShowMessages(false)} />
-        ) : currentUser && showLibrary ? (
-          <LibraryPanel onBack={() => setShowLibrary(false)} />
-        ) : currentUser && showMarketplace ? (
-          <MarketplacePanel onBack={() => setShowMarketplace(false)} />
-        ) : currentUser && showTasks ? (
-          <TasksPanel
-            userId={currentUser.id}
-            onBack={() => setShowTasks(false)}
-          />
-        ) : currentUser && showProjects ? (
-          <ProjectsPanel
-            userId={currentUser.id}
-            onBack={() => setShowProjects(false)}
-          />
-        ) : currentUser && showKetha ? (
-          <KethaPanel
-            userId={currentUser.id}
-            onBack={() => setShowKetha(false)}
-          />
-        ) : currentUser && showPme ? (
-          <PmePanel onBack={() => setShowPme(false)} />
-        ) : currentUser && showNetwork ? (
-          <NetworkPanel onBack={() => setShowNetwork(false)} />
-        ) : currentUser && showProfile ? (
-          <ProfilePanel onBack={() => setShowProfile(false)} />
+        {currentUser && activePanel === 'social' ? (
+          <SocialFeedPanel onBack={closePanel} />
+        ) : currentUser && activePanel === 'messages' ? (
+          <MessagesPanel onBack={closePanel} />
+        ) : currentUser && activePanel === 'library' ? (
+          <LibraryPanel onBack={closePanel} />
+        ) : currentUser && activePanel === 'marketplace' ? (
+          <MarketplacePanel onBack={closePanel} />
+        ) : currentUser && activePanel === 'tasks' ? (
+          <TasksPanel userId={currentUser.id} onBack={closePanel} />
+        ) : currentUser && activePanel === 'projects' ? (
+          <ProjectsPanel userId={currentUser.id} onBack={closePanel} />
+        ) : currentUser && activePanel === 'ketha' ? (
+          <KethaPanel userId={currentUser.id} onBack={closePanel} />
+        ) : currentUser && activePanel === 'pme' ? (
+          <PmePanel onBack={closePanel} />
+        ) : currentUser && activePanel === 'network' ? (
+          <NetworkPanel onBack={closePanel} />
+        ) : currentUser && activePanel === 'profile' ? (
+          <ProfilePanel onBack={closePanel} />
         ) : (
           <>
-        <section style={styles.hero}>
+            <section style={styles.hero}>
 
           <div style={styles.heroContent}>
 
@@ -617,10 +591,8 @@ function App() {
                   setAuthMode("login");
                   return;
                 }
-                setShowMarketplace(false);
-                setShowTasks(false);
-                setShowProjects(false);
-                setShowLibrary(true);
+
+openPanel('library');
               }}
             />
       </div>
@@ -655,8 +627,7 @@ function App() {
                   setAuthMode("login");
                   return;
                 }
-                setShowProfile(false);
-                setShowNetwork(true);
+openPanel('network');
               }}
             />
 <Module
@@ -665,16 +636,11 @@ function App() {
               text="Publiez, partagez des photos et vidéos, réagissez et échangez avec la communauté."
               onClick={() => {
                 if (!currentUser) { setAuthMode("login"); return; }
-                setShowProfile(false);
-                setShowNetwork(false);
-                setShowMessages(false);
-                setShowPme(false);
-                setShowKetha(false);
-                setShowProjects(false);
-                setShowTasks(false);
-                setShowMarketplace(false);
-                setShowLibrary(false);
-                setShowSocial(true);
+
+
+
+
+openPanel('social');
               }}
             />
 <Module
@@ -683,15 +649,11 @@ function App() {
               text="Échangez en privé avec vos connexions et dans les groupes de vos organisations."
               onClick={() => {
                 if (!currentUser) { setAuthMode("login"); return; }
-                setShowProfile(false);
-                setShowNetwork(false);
-                setShowPme(false);
-                setShowKetha(false);
-                setShowProjects(false);
-                setShowTasks(false);
-                setShowMarketplace(false);
-                setShowLibrary(false);
-                setShowMessages(true);
+
+
+
+
+                openPanel('messages');
               }}
             />
 <Module status="En développement"
@@ -708,11 +670,9 @@ function App() {
                   setAuthMode("login");
                   return;
                 }
-                setShowProfile(false);
-                setShowNetwork(false);
-                setShowPme(false);
-                setShowKetha(false);
-                setShowProjects(true);
+
+
+                openPanel('projects');
               }}
             />
 <Module
@@ -724,12 +684,9 @@ function App() {
                   setAuthMode("login");
                   return;
                 }
-                setShowProfile(false);
-                setShowNetwork(false);
-                setShowPme(false);
-                setShowKetha(false);
-                setShowProjects(false);
-                setShowTasks(true);
+
+
+openPanel('tasks');
               }}
             />
       </div>
@@ -764,9 +721,8 @@ function App() {
                   setAuthMode("login");
                   return;
                 }
-                setShowProfile(false);
-                setShowNetwork(false);
-                setShowPme(true);
+
+                openPanel('pme');
               }}
             />
 <Module status="En développement"
@@ -783,13 +739,10 @@ function App() {
                   setAuthMode("login");
                   return;
                 }
-                setShowProfile(false);
-                setShowNetwork(false);
-                setShowPme(false);
-                setShowKetha(false);
-                setShowProjects(false);
-                setShowTasks(false);
-                setShowMarketplace(true);
+
+
+
+                openPanel('marketplace');
               }}
             />
       </div>
@@ -819,10 +772,8 @@ function App() {
             setAuthMode("login");
             return;
           }
-          setShowProfile(false);
-          setShowNetwork(false);
-          setShowPme(false);
-          setShowKetha(true);
+
+openPanel('ketha');
         }}
       />
     </div>
