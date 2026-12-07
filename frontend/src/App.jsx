@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import './responsive.css';
 import ProfilePanel from './ProfilePanel.jsx';
 import NetworkPanel from './NetworkPanel.jsx';
 import PmePanel from './PmePanel.jsx';
@@ -230,7 +231,7 @@ openPanel('ketha');
   return (
     <div id="top" style={styles.page}>
 
-      <header style={styles.header}>
+      <header className="u360-header" style={styles.header}>
         <div>
           <div style={styles.logo}>
             UNITÉ <span style={styles.logoAccent}>360</span>
@@ -238,7 +239,7 @@ openPanel('ketha');
           <div style={styles.tagline}>Au sommet repose l’unité</div>
         </div>
 
-        <div style={styles.headerRight}>
+        <div className="u360-header-right" style={styles.headerRight}>
           <div style={styles.status}>{status}</div>
 
           {currentUser ? (
@@ -360,14 +361,14 @@ openPanel('profile');
       <main>
 
         {currentUser && (
-          <section style={styles.welcomeBar}>
+          <section className="u360-welcome" style={styles.welcomeBar}>
 
             <div>
               <span style={styles.welcomeEyebrow}>
                 ESPACE PERSONNEL
               </span>
 
-              <h2 style={styles.welcomeTitle}>
+              <h2 className="u360-welcome-title" style={styles.welcomeTitle}>
                 Bonjour {currentUser.fullName} 👋
               </h2>
 
@@ -378,7 +379,7 @@ openPanel('profile');
               </p>
             </div>
 
-            <div style={styles.identityCard}>
+            <div className="u360-identity" style={styles.identityCard}>
               <strong>@{currentUser.username}</strong>
               <span>{currentUser.email}</span>
               <small>
@@ -413,7 +414,7 @@ openPanel('profile');
           <ProfilePanel onBack={closePanel} />
         ) : (
           <>
-            <section style={styles.hero}>
+            <section className="u360-hero" style={styles.hero}>
 
           <div style={styles.heroContent}>
 
@@ -421,19 +422,19 @@ openPanel('profile');
               L’ÉCOSYSTÈME HUMAIN INTELLIGENT
             </p>
 
-            <h1 style={styles.heroTitle}>
+            <h1 className="u360-hero-title" style={styles.heroTitle}>
               Connecter les personnes,
               <br />
               les idées et les compétences.
             </h1>
 
-            <p style={styles.heroText}>
+            <p className="u360-hero-text" style={styles.heroText}>
               UNITÉ 360 crée un espace où les personnes peuvent
               se rencontrer, coopérer, créer et progresser
               ensemble pour produire un impact positif.
             </p>
 
-            <div style={styles.buttons}>
+            <div className="u360-buttons" style={styles.buttons}>
 
               <button
                 onClick={() =>

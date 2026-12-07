@@ -1,0 +1,95 @@
+/* UNITÉ 360 — Adaptation mobile ciblée */
+
+@media (max-width: 768px) {
+  #top {
+    padding-top: env(safe-area-inset-top, 0px);
+    overflow-x: hidden;
+  }
+
+  .u360-header {
+    padding: 16px 18px !important;
+    gap: 12px !important;
+    flex-wrap: wrap;
+  }
+
+  .u360-header-right {
+    gap: 10px !important;
+  }
+
+  .u360-welcome {
+    grid-template-columns: 1fr !important;
+    margin: 18px 14px 0 !important;
+    padding: 22px 18px !important;
+    gap: 16px !important;
+  }
+
+  .u360-welcome-title {
+    font-size: clamp(21px, 6vw, 28px) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .u360-identity {
+    min-width: 0 !important;
+    width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+
+  .u360-hero {
+    padding: 54px 20px 46px !important;
+  }
+
+  .u360-hero-title {
+    font-size: clamp(32px, 8vw, 48px) !important;
+    line-height: 1.12 !important;
+    overflow-wrap: break-word;
+  }
+
+  .u360-hero-text {
+    font-size: 17px !important;
+    line-height: 1.65 !important;
+  }
+
+  .u360-buttons {
+    gap: 12px !important;
+  }
+
+  .u360-buttons button {
+    min-height: 48px;
+  }
+
+  #about,
+  #modules,
+  #apprendre,
+  #cooperer,
+  #entreprendre {
+    scroll-margin-top: 20px !important;
+  }
+
+  .u360-section-title {
+    font-size: clamp(25px, 7vw, 32px) !important;
+    padding-left: 18px !important;
+    padding-right: 18px !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .u360-header {
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+  }
+
+  .u360-hero {
+    padding-left: 18px !important;
+    padding-right: 18px !important;
+  }
+
+  .u360-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .u360-buttons button {
+    width: 100%;
+  }
+}
