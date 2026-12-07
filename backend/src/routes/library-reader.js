@@ -9,7 +9,6 @@ import { db } from "../db/connection.js";
 import { authenticate } from "../middleware/authenticate.js";
 
 const router = express.Router();
-router.use(authenticate);
 
 const directory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -35,6 +34,139 @@ function receivePdf(req, res, next) {
     next();
   });
 }
+
+const coverUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter(req, file, cb) {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const valid = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype) &&
+      [".jpg", ".jpeg", ".png", ".webp"].includes(ext);
+    cb(valid ? null : new Error("Formats acceptés : JPG, PNG ou WebP."), valid);
+  }
+});
+
+function receiveCover(req, res, next) {
+  coverUpload.single("cover")(req, res, error => {
+    if (error) {
+      return res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400)
+        .json({ error: error.message || "Couverture invalide." });
+    }
+    next();
+  });
+}
+
+// Couverture accessible publiquement uniquement pour un livre publié.
+router.get("/publications/:id/cover", async (req, res) => {
+  try {
+    const file = db.prepare(`
+      SELECT f.storage_key, f.mime_type
+      FROM publication_files f
+      JOIN publications p ON p.id=f.publication_id
+      WHERE p.id=? AND p.status='published'
+        AND f.file_type='cover_image'
+        AND f.storage_provider='local_private'
+      ORDER BY f.created_at DESC LIMIT 1
+    `).get(req.params.id);
+
+    if (!file || path.basename(file.storage_key) !== file.storage_key) {
+      return res.status(404).end();
+    }
+
+    const fullPath = path.join(directory, file.storage_key);
+    await fs.promises.access(fullPath, fs.constants.R_OK);
+    res.set({
+      "Content-Type": file.mime_type,
+      "Cache-Control": "public, max-age=3600",
+      "X-Content-Type-Options": "nosniff"
+    });
+    res.sendFile(fullPath);
+  } catch {
+    if (!res.headersSent) res.status(404).end();
+  }
+});
+
+router.use(authenticate);
+
+// Dépôt ou remplacement de la couverture d'un brouillon.
+router.post("/publications/:id/cover", receiveCover, async (req, res) => {
+  let newPath;
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: "Sélectionnez une couverture." });
+    }
+
+    const buffer = req.file.buffer;
+    const mime = req.file.mimetype;
+    const valid =
+      (mime === "image/jpeg" && buffer[0] === 0xff &&
+       buffer[1] === 0xd8 && buffer[2] === 0xff) ||
+      (mime === "image/png" &&
+       buffer.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+      (mime === "image/webp" &&
+       buffer.toString("ascii", 0, 4) === "RIFF" &&
+       buffer.toString("ascii", 8, 12) === "WEBP");
+
+    if (!valid) {
+      return res.status(400).json({ error: "Image invalide." });
+    }
+
+    const publication = db.prepare(`
+      SELECT id,status FROM publications WHERE id=? AND created_by=?
+    `).get(req.params.id, req.user.id);
+
+    if (!publication) {
+      return res.status(404).json({ error: "Manuscrit introuvable." });
+    }
+    if (!["draft", "revision_requested"].includes(publication.status)) {
+      return res.status(409).json({ error: "Modification impossible après le brouillon." });
+    }
+
+    await fs.promises.mkdir(directory, { recursive: true });
+    const extension = mime === "image/jpeg" ? "jpg" : mime === "image/png" ? "png" : "webp";
+    const filename = `${randomUUID()}.${extension}`;
+    newPath = path.join(directory, filename);
+    await fs.promises.writeFile(newPath, buffer, { flag: "wx" });
+
+    const checksum = createHash("sha256").update(buffer).digest("hex");
+    const previous = db.prepare(`
+      SELECT storage_key FROM publication_files
+      WHERE publication_id=? AND file_type='cover_image'
+    `).all(publication.id);
+
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare(`
+        DELETE FROM publication_files
+        WHERE publication_id=? AND file_type='cover_image'
+      `).run(publication.id);
+
+      db.prepare(`
+        INSERT INTO publication_files
+        (id,publication_id,file_type,storage_provider,storage_key,
+         mime_type,file_size,checksum,is_public)
+        VALUES (?,?,'cover_image','local_private',?,?,?,?,0)
+      `).run(randomUUID(), publication.id, filename, mime, buffer.length, checksum);
+
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+
+    for (const old of previous) {
+      if (old.storage_key && path.basename(old.storage_key) === old.storage_key) {
+        await fs.promises.unlink(path.join(directory, old.storage_key)).catch(() => {});
+      }
+    }
+
+    res.status(201).json({ message: "Couverture déposée avec succès." });
+  } catch (error) {
+    if (newPath) await fs.promises.unlink(newPath).catch(() => {});
+    console.error("Dépôt couverture:", error.message);
+    res.status(500).json({ error: "Dépôt de la couverture impossible." });
+  }
+});
 
 function canRead(userId, publication) {
   if (publication.access_model === "free") return true;

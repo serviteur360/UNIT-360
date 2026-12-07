@@ -18,6 +18,10 @@ router.get("/catalog", (req, res) => {
       SELECT p.id,p.title,p.subtitle,p.publication_type,p.abstract,
              p.language,p.access_model,p.published_at,p.sale_price,
       p.individual_sale_allowed,p.subscription_allowed,
+      EXISTS(
+        SELECT 1 FROM publication_files f
+        WHERE f.publication_id=p.id AND f.file_type='cover_image'
+      ) AS cover_available,
       GROUP_CONCAT(a.author_name, ', ') AS authors
       FROM publications p
       LEFT JOIN publication_authors a ON a.publication_id=p.id

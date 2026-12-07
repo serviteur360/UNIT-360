@@ -30,6 +30,7 @@ export default function LibraryPanel({ onBack }) {
   const [readerPublication, setReaderPublication] = useState(null);
   const [readerUrl, setReaderUrl] = useState("");
   const [uploading, setUploading] = useState("");
+  const [coverFile, setCoverFile] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState({
@@ -102,6 +103,32 @@ export default function LibraryPanel({ onBack }) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Dépôt impossible.");
       setMessage("Manuscrit PDF déposé dans l'espace privé.");
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setUploading("");
+    }
+  }
+
+  async function uploadCover(publicationId, file) {
+    if (!file) return;
+    setError(""); setMessage("");
+    setUploading(publicationId);
+    try {
+      const data = new FormData();
+      data.append("cover", file);
+      const response = await fetch(
+        API + `/publications/${publicationId}/cover`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token()}` },
+          body: data
+        }
+      );
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Dépôt de couverture impossible.");
+      setMessage("Couverture déposée avec succès.");
       await load();
     } catch (e) {
       setError(e.message);
@@ -280,10 +307,36 @@ export default function LibraryPanel({ onBack }) {
     e.preventDefault();
     setError(""); setMessage("");
     try {
-      await call("/publications", {
+      const created = await call("/publications", {
         method: "POST", body: JSON.stringify(form)
       });
-      setMessage("Manuscrit créé en brouillon.");
+
+      if (coverFile) {
+        const data = new FormData();
+        data.append("cover", coverFile);
+        const response = await fetch(
+          API + `/publications/${created.publicationId}/cover`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token()}` },
+            body: data
+          }
+        );
+        const result = await response.json();
+        if (!response.ok) {
+          setError("Brouillon créé, mais couverture non déposée : " +
+            (result.error || "erreur inconnue") +
+            ". Vous pourrez la déposer depuis Mes manuscrits.");
+          setTab("mine");
+          await load();
+          return;
+        }
+      }
+
+      setMessage(coverFile
+        ? "Manuscrit créé avec sa couverture."
+        : "Manuscrit créé en brouillon.");
+      setCoverFile(null);
       setForm({
         title: "", subtitle: "", publication_type: "book",
         abstract: "", language: "fr", access_model: "free", sale_price: 10
@@ -508,6 +561,11 @@ export default function LibraryPanel({ onBack }) {
 
     {tab === "catalog" && catalog.length === 0 && <p style={card}>Le catalogue est actuellement vide. Les ouvrages seront affichés après leur publication.</p>}
     {tab === "catalog" && catalog.map(p => <article key={p.id} style={card}>
+      {p.cover_available && <img
+        src={API + `/publications/${p.id}/cover`}
+        alt={`Couverture de ${p.title}`}
+        style={{width:"150px",maxHeight:"220px",objectFit:"contain",display:"block",marginBottom:"12px"}}
+      />}
       <h3>{p.title}</h3>
       <p>{p.subtitle}</p>
       <p>{p.authors || "Auteur non renseigné"}</p>
@@ -537,6 +595,14 @@ export default function LibraryPanel({ onBack }) {
         <option value="thesis">Mémoire ou thèse</option>
         <option value="other">Autre</option>
       </select>
+      <label>Couverture du livre (JPG, PNG ou WebP · 5 Mo maximum)</label>
+      <input
+        style={field}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={e => setCoverFile(e.target.files?.[0] || null)}
+      />
+      {coverFile && <small>Image sélectionnée : {coverFile.name}</small>}
       <label>Résumé</label>
       <textarea style={field} rows="5" value={form.abstract}
         onChange={e => setForm({...form,abstract:e.target.value})}/>
@@ -571,6 +637,19 @@ export default function LibraryPanel({ onBack }) {
       <p>Statut : {p.status} · Révision : {p.review_round}</p>
       <p>Accès : {p.access_model}</p>
       {["draft","revision_requested"].includes(p.status) && <>
+        <label style={{display:"block",margin:"10px 0"}}>
+          Déposer ou remplacer la couverture (JPG, PNG ou WebP)
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            style={field}
+            disabled={uploading === p.id}
+            onChange={e => {
+              uploadCover(p.id, e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
         <label style={{display:"block",margin:"10px 0"}}>
           Déposer le manuscrit PDF (25 Mo maximum)
           <input
