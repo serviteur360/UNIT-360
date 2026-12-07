@@ -16,8 +16,9 @@ router.get("/catalog", (req, res) => {
   try {
     const publications = db.prepare(`
       SELECT p.id,p.title,p.subtitle,p.publication_type,p.abstract,
-             p.language,p.access_model,p.published_at,
-             GROUP_CONCAT(a.author_name, ', ') AS authors
+             p.language,p.access_model,p.published_at,p.sale_price,
+      p.individual_sale_allowed,p.subscription_allowed,
+      GROUP_CONCAT(a.author_name, ', ') AS authors
       FROM publications p
       LEFT JOIN publication_authors a ON a.publication_id=p.id
       WHERE p.status='published'
@@ -52,12 +53,16 @@ router.post("/publications", (req, res) => {
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const type = typeof body.publication_type === "string" ? body.publication_type.trim() : "";
     const access = body.access_model || "free";
+    const salePrice = body.sale_price === undefined ? 10 : Number(body.sale_price);
 
     if (!title || title.length > 250 || !type || type.length > 50) {
       return res.status(400).json({ error: "Titre ou type de publication invalide." });
     }
     if (!["free", "subscription", "purchase", "both"].includes(access)) {
       return res.status(400).json({ error: "Modèle d'accès invalide." });
+    }
+    if (!Number.isFinite(salePrice) || salePrice <= 0 || salePrice > 100000) {
+      return res.status(400).json({ error: "Prix de vente invalide." });
     }
 
     const id = randomUUID();
@@ -68,15 +73,15 @@ router.post("/publications", (req, res) => {
 
     db.prepare(`
       INSERT INTO publications
-      (id,title,subtitle,publication_type,abstract,language,status,access_model,created_by)
-      VALUES (?,?,?,?,?,?,'draft',?,?)
+      (id,title,subtitle,publication_type,abstract,language,status,access_model,sale_price,created_by)
+      VALUES (?,?,?,?,?,?,'draft',?,?,?)
     `).run(
       id, title,
       typeof body.subtitle === "string" ? body.subtitle.trim().slice(0,250) : null,
       type,
       typeof body.abstract === "string" ? body.abstract.trim().slice(0,10000) : null,
       typeof body.language === "string" ? body.language.trim().slice(0,10) : "fr",
-      access, req.user.id
+      access, salePrice, req.user.id
     );
 
     db.prepare(`
@@ -109,22 +114,23 @@ router.patch("/publications/:id", (req, res) => {
     const body = req.body || {};
     const title = body.title === undefined ? publication.title : body.title;
     const access = body.access_model === undefined ? publication.access_model : body.access_model;
+    const salePrice = body.sale_price === undefined ? publication.sale_price : Number(body.sale_price);
 
     if (typeof title !== "string" || !title.trim() || title.length > 250 ||
-        !["free", "subscription", "purchase", "both"].includes(access)) {
+        !["free", "subscription", "purchase", "both"].includes(access) || !Number.isFinite(salePrice) || salePrice <= 0 || salePrice > 100000) {
       return res.status(400).json({ error: "Informations invalides." });
     }
 
     db.prepare(`
       UPDATE publications SET title=?, subtitle=?, abstract=?,
-      publication_type=?, language=?, access_model=? WHERE id=?
+      publication_type=?, language=?, access_model=?, sale_price=? WHERE id=?
     `).run(
       title.trim(),
       body.subtitle === undefined ? publication.subtitle : String(body.subtitle).slice(0,250),
       body.abstract === undefined ? publication.abstract : String(body.abstract).slice(0,10000),
       body.publication_type === undefined ? publication.publication_type : String(body.publication_type).slice(0,50),
       body.language === undefined ? publication.language : String(body.language).slice(0,10),
-      access, publication.id
+      access, salePrice, publication.id
     );
     res.json({ message: "Manuscrit mis à jour." });
   } catch (error) {

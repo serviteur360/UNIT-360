@@ -11,6 +11,7 @@ import projectsRoutes from "./routes/projects.js";
 import tasksRoutes from "./routes/tasks.js";
 import libraryRoutes from "./routes/library.js";
 import libraryGovernanceRoutes from "./routes/library-governance.js";
+import libraryReaderRoutes from "./routes/library-reader.js";
 import marketplaceRoutes from "./routes/marketplace.js";
 import billingRoutes from "./routes/billing.js";
 import express from "express";
@@ -43,7 +44,12 @@ const frontendDist = path.resolve(__dirname, "../../frontend/dist");
 // MIDDLEWARE
 // ============================================
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: "cross-origin" }
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  contentSecurityPolicy: {
+    directives: {
+      frameSrc: ["'self'", "blob:"]
+    }
+  }
 }));
 app.use(cors({
   origin: ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173'],
@@ -63,6 +69,7 @@ app.use("/api/projects", projectsRoutes);
 app.use("/api/tasks", tasksRoutes);
 app.use("/api/library", libraryRoutes);
 app.use("/api/library", libraryGovernanceRoutes);
+app.use("/api/library", libraryReaderRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
 app.use("/api/billing", billingRoutes);
 

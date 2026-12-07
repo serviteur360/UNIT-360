@@ -25,11 +25,16 @@ export default function LibraryPanel({ onBack }) {
   const [staff, setStaff] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [subscriptionQueue, setSubscriptionQueue] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [purchaseQueue, setPurchaseQueue] = useState([]);
+  const [readerPublication, setReaderPublication] = useState(null);
+  const [readerUrl, setReaderUrl] = useState("");
+  const [uploading, setUploading] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState({
     title: "", subtitle: "", publication_type: "book",
-    abstract: "", language: "fr", access_model: "free"
+    abstract: "", language: "fr", access_model: "free", sale_price: 10
   });
 
   const user = JSON.parse(localStorage.getItem("unite360_user") || "null");
@@ -50,6 +55,14 @@ export default function LibraryPanel({ onBack }) {
         setSubscriptionQueue(q.payments || []);
       } catch {}
       try {
+        const p = await call("/purchases/mine");
+        setPurchases(p.purchases || []);
+      } catch {}
+      try {
+        const q = await call("/purchases/admin/queue");
+        setPurchaseQueue(q.purchases || []);
+      } catch {}
+      try {
         const q = await call("/editorial/queue");
         setQueue(q.publications || []);
         setLibraryRole(q.role || "");
@@ -64,6 +77,86 @@ export default function LibraryPanel({ onBack }) {
   }
 
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    return () => {
+      if (readerUrl) URL.revokeObjectURL(readerUrl);
+    };
+  }, [readerUrl]);
+
+  async function uploadManuscript(publicationId, file) {
+    if (!file) return;
+    setError(""); setMessage("");
+    setUploading(publicationId);
+    try {
+      const data = new FormData();
+      data.append("manuscript", file);
+      const response = await fetch(
+        API + `/publications/${publicationId}/file`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token()}` },
+          body: data
+        }
+      );
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Dépôt impossible.");
+      setMessage("Manuscrit PDF déposé dans l'espace privé.");
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setUploading("");
+    }
+  }
+
+  async function openReader(publication) {
+    setError(""); setMessage("");
+    try {
+      const response = await fetch(
+        API + `/publications/${publication.id}/read`,
+        { headers: { Authorization: `Bearer ${token()}` } }
+      );
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Lecture impossible.");
+      }
+      const blob = await response.blob();
+      if (readerUrl) URL.revokeObjectURL(readerUrl);
+      setReaderUrl(URL.createObjectURL(blob));
+      setReaderPublication(publication);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function saveProgress(publicationId) {
+    const value = window.prompt("Progression de lecture (en %) :");
+    if (value === null) return;
+    const percent = Number(value);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+      setError("Saisissez une progression entre 0 et 100.");
+      return;
+    }
+    try {
+      await call(`/publications/${publicationId}/progress`, {
+        method: "PUT",
+        body: JSON.stringify({
+          progress_percent: percent,
+          last_position: `${percent}%`
+        })
+      });
+      setMessage("Progression de lecture enregistrée.");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  function closeReader() {
+    setReaderPublication(null);
+    if (readerUrl) URL.revokeObjectURL(readerUrl);
+    setReaderUrl("");
+  }
 
   async function requestSubscription() {
     try {
@@ -86,9 +179,9 @@ export default function LibraryPanel({ onBack }) {
 
   async function declareSubscriptionPayment(id) {
     try {
-      const method = window.prompt("Moyen de paiement utilisé :");
+      const method = window.prompt("Moyen de paiement : M-Pesa, Airtel Money, Orange Money, Banque ou Espèces");
       if (!method) return;
-      const reference = window.prompt("Référence de la transaction :");
+      const reference = window.prompt(method === "Espèces" ? "Référence ou numéro du reçu de paiement en espèces :" : "Référence de la transaction :");
       if (!reference) return;
       await call(`/subscriptions/${id}/payment`, {
         method:"POST",
@@ -109,6 +202,80 @@ export default function LibraryPanel({ onBack }) {
     } catch(e) { setError(e.message); }
   }
 
+  async function requestPurchase(publicationId) {
+    setError(""); setMessage("");
+    try {
+      const result = await call(`/publications/${publicationId}/purchase`, {
+        method: "POST",
+        body: "{}"
+      });
+      setMessage(`Demande créée pour « ${result.title} » : ${result.amount} USD. Déclarez votre paiement dans Mes achats.`);
+      setTab("purchases");
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function declarePurchasePayment(id) {
+    try {
+      const method = window.prompt("Moyen de paiement : M-Pesa, Airtel Money, Orange Money, Banque ou Espèces");
+      if (!method) return;
+      const reference = window.prompt("Référence de transaction ou numéro du reçu :");
+      if (!reference) return;
+      await call(`/purchases/${id}/payment`, {
+        method: "POST",
+        body: JSON.stringify({ method, reference })
+      });
+      setMessage("Paiement déclaré. Il reste à vérifier par le gestionnaire.");
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function downloadPurchase(id, title) {
+    setError(""); setMessage("");
+    try {
+      const response = await fetch(
+        API + `/publications/${id}/download`,
+        { headers: { Authorization: `Bearer ${token()}` } }
+      );
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error || "Téléchargement impossible.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(title || "ouvrage").replace(/[^a-z0-9_-]/gi, "_")}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      setMessage("Téléchargement autorisé. Le PDF comporte un filigrane personnalisé.");
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function verifyPurchase(id, decision) {
+    try {
+      await call(`/purchases/${id}/verify`, {
+        method: "PATCH",
+        body: JSON.stringify({ decision })
+      });
+      setMessage(decision === "verified"
+        ? "Paiement vérifié : téléchargement autorisé."
+        : "Paiement refusé : aucun téléchargement autorisé.");
+      await load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
   async function create(e) {
     e.preventDefault();
     setError(""); setMessage("");
@@ -119,7 +286,7 @@ export default function LibraryPanel({ onBack }) {
       setMessage("Manuscrit créé en brouillon.");
       setForm({
         title: "", subtitle: "", publication_type: "book",
-        abstract: "", language: "fr", access_model: "free"
+        abstract: "", language: "fr", access_model: "free", sale_price: 10
       });
       setTab("mine");
       await load();
@@ -244,7 +411,7 @@ export default function LibraryPanel({ onBack }) {
     <h2>Bibliothèque & Maison d'édition</h2>
     <p>Ouvrages, manuscrits, publications scientifiques et gouvernance éditoriale.</p>
 
-    {["catalog","mine","create","queue","staff","subscription"].map(t =>
+    {["catalog","mine","create","queue","staff","subscription","purchases","purchaseQueue"].map(t =>
       <button key={t} style={button} onClick={() => setTab(t)}>
         {{
           catalog: "Catalogue",
@@ -252,7 +419,9 @@ export default function LibraryPanel({ onBack }) {
           create: "Déposer un manuscrit",
           queue: "Espace éditorial",
           staff: "Équipe éditoriale",
-          subscription: "Abonnement annuel"
+          subscription: "Abonnement annuel",
+          purchases: "Mes achats",
+          purchaseQueue: "Vérifier les achats"
         }[t]}
       </button>
     )}
@@ -260,6 +429,26 @@ export default function LibraryPanel({ onBack }) {
     {message && <p style={{color:"#72e0a8"}}>{message}</p>}
     {error && <p style={{color:"#ff9999"}}>{error}</p>}
 
+
+    {readerPublication && readerUrl && <section style={{
+      ...card, position:"fixed", inset:"3%", zIndex:1000,
+      overflow:"auto", margin:0, boxShadow:"0 0 0 100vmax rgba(0,0,0,.75)"
+    }}>
+      <h3>Lecture en ligne — {readerPublication.title}</h3>
+      <button style={button} onClick={closeReader}>Fermer le lecteur</button>
+      <button style={button} onClick={() => saveProgress(readerPublication.id)}>
+        Enregistrer ma progression
+      </button>
+      <iframe
+        title={`Lecture de ${readerPublication.title}`}
+        src={readerUrl}
+        style={{width:"100%",height:"75vh",border:"1px solid #ccd4dc",marginTop:12}}
+      />
+      <p style={{color:"#596579"}}>
+        Lecture réservée à votre compte. Le document n'est pas proposé au téléchargement.
+        Des captures d'écran ou copies externes restent techniquement possibles.
+      </p>
+    </section>}
 
     {tab === "subscription" && <section style={card}>
       <h3>Abonnement annuel à la bibliothèque</h3>
@@ -284,13 +473,51 @@ export default function LibraryPanel({ onBack }) {
         </article>)}
       </>}
     </section>}
-\n    {tab === "catalog" && catalog.length === 0 && <p style={card}>Le catalogue est actuellement vide. Les ouvrages seront affichés après leur publication.</p>}
+\n    {tab === "purchases" && <section style={card}>
+      <h3>Mes achats de livres</h3>
+      {!purchases.length && <p>Aucun achat enregistré.</p>}
+      {purchases.map(p => <article key={p.id} style={card}>
+        <h4>{p.title}</h4>
+        <p>Montant : {p.amount} {p.currency}</p>
+        <p>État du paiement : <strong>{p.payment_status}</strong></p>
+        <p>Téléchargements : {p.download_count}</p>
+        {p.payment_status === "pending" &&
+          <button style={button} onClick={() => declarePurchasePayment(p.id)}>
+            Déclarer mon paiement
+          </button>}
+        {p.payment_status === "verified" &&
+          <button style={button} onClick={() => downloadPurchase(p.publication_id, p.title)}>
+            Télécharger mon PDF
+          </button>}
+      </article>)}
+    </section>}
+
+    {tab === "purchaseQueue" && <section style={card}>
+      <h3>Vérification des achats — Gestionnaire</h3>
+      {!purchaseQueue.length && <p>Aucun paiement en attente, ou accès réservé au gestionnaire.</p>}
+      {purchaseQueue.map(p => <article key={p.id} style={card}>
+        <h4>{p.title}</h4>
+        <p>Acheteur : {p.full_name} · {p.email}</p>
+        <p>Montant : {p.amount} {p.currency}</p>
+        <p>Moyen : {p.payment_method || "Non déclaré"}</p>
+        <p>Référence : {p.payment_reference || "Non déclarée"}</p>
+        <button style={button} onClick={() => verifyPurchase(p.id, "verified")}>Valider le paiement</button>
+        <button style={button} onClick={() => verifyPurchase(p.id, "rejected")}>Refuser</button>
+      </article>)}
+    </section>}
+
+    {tab === "catalog" && catalog.length === 0 && <p style={card}>Le catalogue est actuellement vide. Les ouvrages seront affichés après leur publication.</p>}
     {tab === "catalog" && catalog.map(p => <article key={p.id} style={card}>
       <h3>{p.title}</h3>
       <p>{p.subtitle}</p>
       <p>{p.authors || "Auteur non renseigné"}</p>
       <p>{p.publication_type} · {p.language} · {p.access_model}</p>
+      {p.individual_sale_allowed && ["purchase", "both"].includes(p.access_model) &&
+        <p><strong>Prix : {Number(p.sale_price || 10).toFixed(2)} USD</strong></p>}
       <p>{p.abstract}</p>
+      {p.subscription_allowed && <button style={button} onClick={() => openReader(p)}>Lire en ligne</button>}
+      {p.individual_sale_allowed && ["purchase", "both"].includes(p.access_model) &&
+        <button style={button} onClick={() => requestPurchase(p.id)}>Acheter ce livre</button>}
     </article>)}
 
     {tab === "create" && <form onSubmit={create} style={card}>
@@ -328,6 +555,13 @@ export default function LibraryPanel({ onBack }) {
         <option value="purchase">Achat individuel</option>
         <option value="both">Abonnement et achat</option>
       </select>
+      {["purchase", "both"].includes(form.access_model) && <>
+        <label>Prix de vente individuel (USD)</label>
+        <input style={field} type="number" min="0.01" max="100000" step="0.01"
+          required value={form.sale_price}
+          onChange={e => setForm({...form, sale_price: e.target.value})}/>
+        <small>Prix proposé par l'auteur, sous réserve de validation des droits.</small>
+      </>}
       <button style={button}>Créer le brouillon</button>
     </form>}
 
@@ -337,6 +571,20 @@ export default function LibraryPanel({ onBack }) {
       <p>Statut : {p.status} · Révision : {p.review_round}</p>
       <p>Accès : {p.access_model}</p>
       {["draft","revision_requested"].includes(p.status) && <>
+        <label style={{display:"block",margin:"10px 0"}}>
+          Déposer le manuscrit PDF (25 Mo maximum)
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            disabled={uploading === p.id}
+            style={field}
+            onChange={e => {
+              uploadManuscript(p.id, e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {uploading === p.id && <p>Dépôt en cours…</p>}
         <button style={button} onClick={() => rights(p.id,p.access_model)}>
           Déclarer les droits
         </button>

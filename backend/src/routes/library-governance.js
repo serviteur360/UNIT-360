@@ -343,7 +343,8 @@ router.patch("/subscriptions/payments/:paymentId/verify", (req, res) => {
   if (payment.subscription_status !== "pending")
     return res.status(409).json({ error: "Demande d'abonnement non disponible." });
 
-  const transaction = db.transaction(() => {
+  db.exec("BEGIN IMMEDIATE");
+  try {
     db.prepare(`
       UPDATE subscription_payments
       SET status=?,verified_by=?,verified_at=CURRENT_TIMESTAMP
@@ -359,14 +360,185 @@ router.patch("/subscriptions/payments/:paymentId/verify", (req, res) => {
         WHERE id=?
       `).run(payment.subscription_id);
     }
-  });
 
-  transaction();
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 
   res.json({
     message: decision === "verified"
       ? "Paiement vérifié. Abonnement activé pour 12 mois."
       : "Paiement refusé."
+  });
+});
+
+
+// ACHATS INDIVIDUELS DE PUBLICATIONS
+
+// Créer une demande d'achat.
+router.post("/publications/:id/purchase", (req, res) => {
+  const publication = db.prepare(`
+    SELECT id, title, access_model, individual_sale_allowed, sale_price
+    FROM publications
+    WHERE id=? AND status='published'
+  `).get(req.params.id);
+
+  if (!publication ||
+      !["purchase", "both"].includes(publication.access_model) ||
+      publication.individual_sale_allowed !== 1) {
+    return res.status(404).json({ error: "Livre indisponible à la vente." });
+  }
+
+  if (!Number.isFinite(publication.sale_price) || publication.sale_price <= 0) {
+    return res.status(409).json({ error: "Prix de vente non configuré." });
+  }
+
+  const existing = db.prepare(`
+    SELECT id, payment_status FROM publication_purchases
+    WHERE user_id=? AND publication_id=?
+  `).get(req.user.id, publication.id);
+
+  if (existing && existing.payment_status === "verified") {
+    return res.status(409).json({ error: "Ce livre est déjà acheté." });
+  }
+
+  if (existing && existing.payment_status === "pending") {
+    return res.status(409).json({
+      error: "Une demande d'achat est déjà en attente.",
+      purchase_id: existing.id
+    });
+  }
+
+  const id = existing?.id || randomUUID();
+
+  if (existing) {
+    db.prepare(`
+      UPDATE publication_purchases
+      SET amount=?, currency='USD', payment_status='pending',
+          payment_method=NULL, payment_reference=NULL,
+          verified_by=NULL, verified_at=NULL, access_granted_at=NULL
+      WHERE id=? AND user_id=?
+    `).run(publication.sale_price, id, req.user.id);
+  } else {
+    db.prepare(`
+      INSERT INTO publication_purchases
+      (id,user_id,publication_id,amount,currency,payment_status)
+      VALUES(?,?,?,?,'USD','pending')
+    `).run(id, req.user.id, publication.id, publication.sale_price);
+  }
+
+  res.status(201).json({
+    message: "Demande d'achat créée. Déclarez votre paiement pour vérification.",
+    purchase_id: id,
+    title: publication.title,
+    amount: publication.sale_price,
+    currency: "USD"
+  });
+});
+
+// Déclarer le paiement d'un achat.
+router.post("/purchases/:id/payment", (req, res) => {
+  const purchase = db.prepare(`
+    SELECT id, payment_status FROM publication_purchases
+    WHERE id=? AND user_id=?
+  `).get(req.params.id, req.user.id);
+
+  if (!purchase || purchase.payment_status !== "pending") {
+    return res.status(404).json({ error: "Demande d'achat en attente introuvable." });
+  }
+
+  const method = typeof req.body?.method === "string" ? req.body.method.trim() : "";
+  const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
+
+  if (!method || method.length > 80 || !reference || reference.length > 200) {
+    return res.status(400).json({ error: "Moyen et référence de paiement obligatoires." });
+  }
+
+  db.prepare(`
+    UPDATE publication_purchases
+    SET payment_method=?, payment_reference=?
+    WHERE id=? AND user_id=? AND payment_status='pending'
+  `).run(method, reference, purchase.id, req.user.id);
+
+  res.json({ message: "Paiement déclaré. En attente de vérification." });
+});
+
+// Consulter ses achats.
+router.get("/purchases/mine", (req, res) => {
+  const purchases = db.prepare(`
+    SELECT pp.id, pp.publication_id, pp.amount, pp.currency,
+           pp.payment_status, pp.access_granted_at, pp.created_at,
+           pp.download_count, p.title, p.subtitle
+    FROM publication_purchases pp
+    JOIN publications p ON p.id=pp.publication_id
+    WHERE pp.user_id=?
+    ORDER BY pp.created_at DESC
+  `).all(req.user.id);
+
+  res.json({ purchases });
+});
+
+// File des achats à vérifier.
+router.get("/purchases/admin/queue", (req, res) => {
+  if (!isManager(req.user.id)) {
+    return res.status(403).json({ error: "Accès réservé au gestionnaire." });
+  }
+
+  const purchases = db.prepare(`
+    SELECT pp.*, u.full_name, u.email, p.title
+    FROM publication_purchases pp
+    JOIN users u ON u.id=pp.user_id
+    JOIN publications p ON p.id=pp.publication_id
+    WHERE pp.payment_status='pending'
+    ORDER BY pp.created_at
+  `).all();
+
+  res.json({ purchases });
+});
+
+// Vérifier ou refuser un paiement.
+router.patch("/purchases/:id/verify", (req, res) => {
+  if (!isManager(req.user.id)) {
+    return res.status(403).json({ error: "Accès réservé au gestionnaire." });
+  }
+
+  const decision = req.body?.decision;
+  if (!["verified", "rejected"].includes(decision)) {
+    return res.status(400).json({ error: "Décision invalide." });
+  }
+
+  const purchase = db.prepare(`
+    SELECT id, payment_status
+    FROM publication_purchases
+    WHERE id=?
+  `).get(req.params.id);
+
+  if (!purchase || purchase.payment_status !== "pending") {
+    return res.status(404).json({ error: "Paiement en attente introuvable." });
+  }
+
+  const result = db.prepare(`
+    UPDATE publication_purchases
+    SET payment_status=?,
+        verified_by=?,
+        verified_at=CURRENT_TIMESTAMP,
+        access_granted_at=CASE
+          WHEN ?='verified' THEN CURRENT_TIMESTAMP
+          ELSE NULL
+        END
+    WHERE id=? AND payment_status='pending'
+  `).run(decision, req.user.id, decision, purchase.id);
+
+  if (!result.changes) {
+    return res.status(409).json({ error: "Cette demande a déjà été traitée." });
+  }
+
+  res.json({
+    message: decision === "verified"
+      ? "Paiement vérifié. Le téléchargement est désormais autorisé."
+      : "Paiement refusé. Aucun accès au téléchargement n'est accordé."
   });
 });
 
