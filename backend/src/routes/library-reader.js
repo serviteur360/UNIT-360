@@ -4,16 +4,14 @@ import { randomUUID, createHash } from "node:crypto";
 import { PDFDocument, StandardFonts, rgb, degrees } from "pdf-lib";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { db } from "../db/connection.js";
 import { authenticate } from "../middleware/authenticate.js";
 
 const router = express.Router();
 
-const directory = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../private_uploads/library"
-);
+import { privateUploadDir } from "../db/paths.js";
+const directory = path.join(privateUploadDir, "library");
+fs.mkdirSync(directory, { recursive: true });
 
 const upload = multer({
   storage: multer.memoryStorage(),

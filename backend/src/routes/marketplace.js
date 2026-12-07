@@ -2,7 +2,6 @@ import express from "express";
 import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { db } from "../db/connection.js";
 import { authenticate } from "../middleware/authenticate.js";
@@ -17,11 +16,8 @@ function membership(userId, organizationId) {
 }
 
 
-const uploadDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../private_uploads"
-);
-fs.mkdirSync(uploadDir, { recursive: true });
+import { privateUploadDir } from "../db/paths.js";
+const uploadDir = privateUploadDir;
 
 const allowedFiles = {
   ".jpg": ["image/jpeg"],

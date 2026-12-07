@@ -2,7 +2,6 @@ import express from "express";
 import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { db } from "../db/connection.js";
 import { authenticate } from "../middleware/authenticate.js";
@@ -10,9 +9,8 @@ import { authenticate } from "../middleware/authenticate.js";
 const router = express.Router();
 router.use(authenticate);
 
-const routeDir = path.dirname(fileURLToPath(import.meta.url));
-const uploadDir = path.resolve(routeDir, "../../social_uploads");
-fs.mkdirSync(uploadDir, { recursive: true });
+import { socialUploadDir } from "../db/paths.js";
+const uploadDir = socialUploadDir;
 
 const allowedMedia = {
   ".jpg": { mime: "image/jpeg", type: "photo" },

@@ -1,9 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
-
-const databasePath = fileURLToPath(
-  new URL("../../database.sqlite", import.meta.url)
-);
+import { databasePath } from "./paths.js";
 
 const db = new DatabaseSync(databasePath);
 

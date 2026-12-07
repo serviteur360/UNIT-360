@@ -5,13 +5,11 @@ import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
 
 const router = express.Router();
 
-const routeDir = path.dirname(fileURLToPath(import.meta.url));
-const uploadDir = path.resolve(routeDir, "../../social_uploads");
-fs.mkdirSync(uploadDir, { recursive: true });
+import { socialUploadDir } from "../db/paths.js";
+const uploadDir = socialUploadDir;
 
 const avatarUpload = multer({
   storage: multer.diskStorage({
