@@ -1,4 +1,6 @@
 
+import messagesRoutes from "./routes/messages.js";
+import socialRoutes from "./routes/social.js";
 import authRoutes from "./routes/auth.js";
 import profileRoutes from "./routes/profile.js";
 import searchRoutes from "./routes/search.js";
@@ -15,14 +17,12 @@ import libraryReaderRoutes from "./routes/library-reader.js";
 import marketplaceRoutes from "./routes/marketplace.js";
 import billingRoutes from "./routes/billing.js";
 import express from "express";
-import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
-import { messages } from "./data/store.js";
 import { db } from "./db/connection.js";
 
 dotenv.config();
@@ -61,6 +61,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/search", searchRoutes);
 app.use("/api/connections", connectionsRoutes);
+app.use("/api/messages", messagesRoutes);
+app.use("/api/social", socialRoutes);
 app.use("/api/pme/diagnostics", pmeDiagnosticsRoutes);
 app.use("/api/pme", pmeRoutes);
 app.use("/api/intelligence", intelligenceRoutes);
@@ -139,39 +141,15 @@ app.get('/api/users/:id', (req, res) => {
 });
 
 // ============================================
-// MESSAGES
-// ============================================
-app.get('/api/messages/:projectId', (req, res) => {
-  const projectMessages = messages.filter(m => m.projectId === req.params.projectId);
-  res.json(projectMessages);
-});
+// MESSAGES : routes sécurisées dans routes/messages.js
 
-app.post('/api/messages', (req, res) => {
-  const { content, senderId, projectId } = req.body;
-
-  if (!content || !senderId || !projectId) {
-    return res.status(400).json({ error: 'Contenu, expéditeur et projet requis' });
-  }
-
-  const message = {
-    id: randomUUID(),
-    content,
-    senderId,
-    projectId,
-    createdAt: new Date().toISOString()
-  };
-  messages.push(message);
-  res.status(201).json(message);
-});
-
-// ============================================
 // STATS
 // ============================================
 app.get('/api/stats', (req, res) => {
   res.json({
     users: db.prepare("SELECT COUNT(*) AS total FROM users").get().total,
     projects: db.prepare("SELECT COUNT(*) AS total FROM projects").get().total,
-    messages: messages.length,
+    messages: db.prepare("SELECT COUNT(*) AS total FROM messages").get().total,
     uptime: process.uptime()
   });
 });

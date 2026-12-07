@@ -1,8 +1,38 @@
 import express from "express";
 import { authenticate } from "../middleware/authenticate.js";
 import { db } from "../db/connection.js";
+import multer from "multer";
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 const router = express.Router();
+
+const routeDir = path.dirname(fileURLToPath(import.meta.url));
+const uploadDir = path.resolve(routeDir, "../../social_uploads");
+fs.mkdirSync(uploadDir, { recursive: true });
+
+const avatarUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `avatar-${randomUUID()}${ext}`);
+    }
+  }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = {
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/png": [".png"],
+      "image/webp": [".webp"]
+    };
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowed[file.mimetype]?.includes(ext)) return cb(null, true);
+    cb(new Error("Format accepté : JPG, PNG ou WebP."));
+  }
+});
 
 // TABLE DES PROFILS
 db.exec(`
@@ -19,6 +49,17 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 `);
+
+// MIGRATION COMPATIBLE DES PHOTOS DE PROFIL
+const profileColumns = db.prepare("PRAGMA table_info(profiles)").all();
+
+if (!profileColumns.some(c => c.name === "avatar_stored_name")) {
+  db.exec("ALTER TABLE profiles ADD COLUMN avatar_stored_name TEXT");
+}
+
+if (!profileColumns.some(c => c.name === "avatar_mime_type")) {
+  db.exec("ALTER TABLE profiles ADD COLUMN avatar_mime_type TEXT");
+}
 
 // FORMAT DU PROFIL
 function formatProfile(user, profile) {
@@ -41,9 +82,116 @@ function formatProfile(user, profile) {
     experience: profile?.experience || "",
     skills,
     website: profile?.website || "",
+    avatarUrl: profile?.avatar_stored_name ? `/api/profile/avatar/${user.id}` : null,
     updatedAt: profile?.updated_at || null
   };
 }
+
+
+// IMPORTER OU REMPLACER SA PHOTO DE PROFIL
+router.post("/me/avatar", authenticate, (req, res) => {
+  avatarUpload.single("avatar")(req, res, (error) => {
+    if (error) {
+      return res.status(400).json({ error: error.message });
+    }
+
+    if (!req.file) {
+      return res.status(400).json({ error: "Aucune photo reçue." });
+    }
+
+    try {
+      const user = db.prepare(
+        "SELECT id FROM users WHERE id = ? AND status = 'active'"
+      ).get(req.user.id);
+
+      if (!user) {
+        fs.unlinkSync(req.file.path);
+        return res.status(404).json({ error: "Utilisateur introuvable." });
+      }
+
+      const previous = db.prepare(
+        "SELECT avatar_stored_name FROM profiles WHERE user_id = ?"
+      ).get(user.id);
+
+      db.prepare(`
+        INSERT INTO profiles (user_id, avatar_stored_name, avatar_mime_type)
+        VALUES (?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          avatar_stored_name = excluded.avatar_stored_name,
+          avatar_mime_type = excluded.avatar_mime_type,
+          updated_at = CURRENT_TIMESTAMP
+      `).run(user.id, req.file.filename, req.file.mimetype);
+
+      if (previous?.avatar_stored_name) {
+        const oldPath = path.join(uploadDir, path.basename(previous.avatar_stored_name));
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      }
+
+      return res.json({
+        message: "Photo de profil mise à jour.",
+        avatarUrl: `/api/profile/avatar/${user.id}`
+      });
+    } catch (err) {
+      if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+      console.error("Erreur photo profil :", err.message);
+      return res.status(500).json({ error: "Impossible d'enregistrer la photo." });
+    }
+  });
+});
+
+// AFFICHER UNE PHOTO DE PROFIL AUX UTILISATEURS AUTHENTIFIÉS
+router.get("/avatar/:userId", authenticate, (req, res) => {
+  try {
+    const profile = db.prepare(`
+      SELECT p.avatar_stored_name, p.avatar_mime_type
+      FROM profiles p
+      JOIN users u ON u.id = p.user_id
+      WHERE p.user_id = ? AND u.status = 'active'
+    `).get(req.params.userId);
+
+    if (!profile?.avatar_stored_name) {
+      return res.status(404).json({ error: "Photo introuvable." });
+    }
+
+    const filename = path.basename(profile.avatar_stored_name);
+    const filePath = path.join(uploadDir, filename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ error: "Fichier photo introuvable." });
+    }
+
+    res.setHeader("Content-Type", profile.avatar_mime_type || "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return res.sendFile(filePath);
+  } catch (err) {
+    console.error("Erreur lecture photo :", err.message);
+    return res.status(500).json({ error: "Impossible de charger la photo." });
+  }
+});
+
+// SUPPRIMER SA PHOTO DE PROFIL
+router.delete("/me/avatar", authenticate, (req, res) => {
+  try {
+    const previous = db.prepare(
+      "SELECT avatar_stored_name FROM profiles WHERE user_id = ?"
+    ).get(req.user.id);
+
+    db.prepare(`
+      UPDATE profiles SET avatar_stored_name = NULL,
+      avatar_mime_type = NULL, updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ?
+    `).run(req.user.id);
+
+    if (previous?.avatar_stored_name) {
+      const filePath = path.join(uploadDir, path.basename(previous.avatar_stored_name));
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    }
+
+    return res.json({ message: "Photo de profil supprimée." });
+  } catch (err) {
+    console.error("Erreur suppression photo :", err.message);
+    return res.status(500).json({ error: "Impossible de supprimer la photo." });
+  }
+});
 
 // CONSULTER SON PROPRE PROFIL
 router.get("/me", authenticate, (req, res) => {

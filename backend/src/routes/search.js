@@ -29,6 +29,7 @@ router.get("/members", authenticate, (req, res) => {
       FROM users u
       LEFT JOIN profiles p ON p.user_id = u.id
       WHERE u.status = 'active'
+        AND u.id <> ?
         AND (
           ? = ''
           OR lower(u.username) LIKE ?
@@ -42,6 +43,7 @@ router.get("/members", authenticate, (req, res) => {
       ORDER BY u.created_at DESC
       LIMIT ?
     `).all(
+      req.user.id,
       query,
       search,
       search,

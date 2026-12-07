@@ -7,6 +7,8 @@ import ProjectsPanel from './ProjectsPanel.jsx';
 import TasksPanel from './TasksPanel.jsx';
 import MarketplacePanel from './MarketplacePanel.jsx';
 import LibraryPanel from './LibraryPanel.jsx';
+import MessagesPanel from './MessagesPanel.jsx';
+import SocialFeedPanel from './SocialFeedPanel.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
@@ -39,6 +41,8 @@ function App() {
   const [showTasks, setShowTasks] = useState(false);
   const [showMarketplace, setShowMarketplace] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [showMessages, setShowMessages] = useState(false);
+  const [showSocial, setShowSocial] = useState(false);
 
   useEffect(() => {
     checkBackend();
@@ -189,6 +193,8 @@ function App() {
     setCurrentUser(null);
     setShowProfile(false);
     setShowNetwork(false);
+    setShowMessages(false);
+    setShowSocial(false);
     setShowPme(false);
     setShowKetha(false);
     setShowProjects(false);
@@ -298,7 +304,11 @@ function App() {
           </section>
         )}
 
-        {currentUser && showLibrary ? (
+        {currentUser && showSocial ? (
+          <SocialFeedPanel onBack={() => setShowSocial(false)} />
+        ) : currentUser && showMessages ? (
+          <MessagesPanel onBack={() => setShowMessages(false)} />
+        ) : currentUser && showLibrary ? (
           <LibraryPanel onBack={() => setShowLibrary(false)} />
         ) : currentUser && showMarketplace ? (
           <MarketplacePanel onBack={() => setShowMarketplace(false)} />
@@ -429,6 +439,43 @@ function App() {
                 }
                 setShowProfile(false);
                 setShowNetwork(true);
+              }}
+            />
+
+            <Module
+              icon="🌐"
+              title="Réseau social"
+              text="Publiez, partagez des photos et vidéos, réagissez et échangez avec la communauté."
+              onClick={() => {
+                if (!currentUser) { setAuthMode("login"); return; }
+                setShowProfile(false);
+                setShowNetwork(false);
+                setShowMessages(false);
+                setShowPme(false);
+                setShowKetha(false);
+                setShowProjects(false);
+                setShowTasks(false);
+                setShowMarketplace(false);
+                setShowLibrary(false);
+                setShowSocial(true);
+              }}
+            />
+
+            <Module
+              icon="💬"
+              title="Messagerie"
+              text="Échangez en privé avec vos connexions et dans les groupes de vos organisations."
+              onClick={() => {
+                if (!currentUser) { setAuthMode("login"); return; }
+                setShowProfile(false);
+                setShowNetwork(false);
+                setShowPme(false);
+                setShowKetha(false);
+                setShowProjects(false);
+                setShowTasks(false);
+                setShowMarketplace(false);
+                setShowLibrary(false);
+                setShowMessages(true);
               }}
             />
 

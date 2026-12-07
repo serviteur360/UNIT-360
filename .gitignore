@@ -26,3 +26,4 @@ backend/database.sqlite
 # Sauvegardes locales à conserver hors GitHub
 backups/
 backend/private_uploads/
+backend/social_uploads/
