@@ -510,6 +510,7 @@ function SocialAvatar({ url, token, name }) {
 
 function SocialMedia({ item, token }) {
   const [src, setSrc] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let objectUrl;
@@ -517,21 +518,28 @@ function SocialMedia({ item, token }) {
     fetch(item.url, {
       headers: { Authorization: `Bearer ${token}` }
     })
-      .then(response => {
-        if (!response.ok) throw new Error("Média inaccessible");
+      .then(async response => {
+        if (!response.ok) {
+          const detail = await response.text();
+          throw new Error(`HTTP ${response.status}: ${detail.slice(0, 180)}`);
+        }
         return response.blob();
       })
       .then(blob => {
         objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       })
-      .catch(() => setSrc(""));
+      .catch(error => {
+        console.error("Erreur média :", error);
+        setError(error.message || "Erreur inconnue");
+      });
 
     return () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [item.id, token]);
 
+  if (error) return <p style={{ color: "red" }}>Média inaccessible : {error}</p>;
   if (!src) return <p>Chargement du média...</p>;
 
   return item.mediaType === "photo" ? (
