@@ -514,30 +514,53 @@ function SocialMedia({ item, token }) {
 
   useEffect(() => {
     let objectUrl;
+    let cancelled = false;
 
-    fetch(item.url, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-      .then(async response => {
+    async function loadMedia() {
+      try {
+        if (item.mediaType === "video") {
+          const response = await fetch(`${item.url}/stream-token`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+
+          if (!response.ok) {
+            const detail = await response.text();
+            throw new Error(`HTTP ${response.status}: ${detail.slice(0, 180)}`);
+          }
+
+          const data = await response.json();
+          if (!data.url) throw new Error("Lien de lecture indisponible.");
+
+          if (!cancelled) setSrc(data.url);
+          return;
+        }
+
+        const response = await fetch(item.url, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+
         if (!response.ok) {
           const detail = await response.text();
           throw new Error(`HTTP ${response.status}: ${detail.slice(0, 180)}`);
         }
-        return response.blob();
-      })
-      .then(blob => {
+
+        const blob = await response.blob();
         objectUrl = URL.createObjectURL(blob);
-        setSrc(objectUrl);
-      })
-      .catch(error => {
-        console.error("Erreur média :", error);
-        setError(error.message || "Erreur inconnue");
-      });
+
+        if (!cancelled) setSrc(objectUrl);
+      } catch (err) {
+        console.error("Erreur média :", err);
+        if (!cancelled) setError(err.message || "Erreur inconnue");
+      }
+    }
+
+    loadMedia();
 
     return () => {
+      cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [item.id, token]);
+  }, [item.id, item.url, item.mediaType, token]);
 
   if (error) return <p style={{ color: "red" }}>Média inaccessible : {error}</p>;
   if (!src) return <p>Chargement du média...</p>;
@@ -546,11 +569,10 @@ function SocialMedia({ item, token }) {
     <img src={src} alt={item.originalName}
       style={{ maxWidth: "100%", maxHeight: "450px", borderRadius: "10px" }} />
   ) : (
-    <video src={src} controls playsInline
+    <video src={src} controls playsInline preload="metadata"
       style={{ width: "100%", maxHeight: "450px" }} />
   );
 }
-
 
 function SocialActions({ post, api, reload, buttonStyle, token }) {
   const user = JSON.parse(localStorage.getItem("unite360_user") || "{}");

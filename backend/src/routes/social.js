@@ -1,4 +1,5 @@
 import express from "express";
+import jwt from "jsonwebtoken";
 import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
@@ -7,6 +8,61 @@ import { db } from "../db/connection.js";
 import { authenticate } from "../middleware/authenticate.js";
 
 const router = express.Router();
+
+// STREAMING VIDEO : route protégée par un jeton temporaire.
+router.get("/media-stream/:id", (req, res) => {
+  try {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) return res.status(500).end();
+
+    const token = String(req.query.token || "");
+    const decoded = jwt.verify(token, secret);
+
+    if (
+      decoded.purpose !== "social_media_stream" ||
+      String(decoded.mediaId) !== String(req.params.id) ||
+      !decoded.id
+    ) {
+      return res.status(401).end();
+    }
+
+    const activeUser = db.prepare(
+      "SELECT id, status FROM users WHERE id = ?"
+    ).get(decoded.id);
+
+    if (!activeUser || activeUser.status !== "active") {
+      return res.status(401).end();
+    }
+
+    const media = getAuthorizedMedia(decoded.id, req.params.id);
+
+    if (!media || media.media_type !== "video") {
+      return res.status(404).end();
+    }
+
+    const filePath = path.resolve(
+      uploadDir,
+      path.basename(media.stored_name)
+    );
+
+    if (!fs.existsSync(filePath)) return res.status(404).end();
+
+    res.setHeader("Content-Type", media.mime_type);
+    res.setHeader("Content-Disposition", "inline");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Accept-Ranges", "bytes");
+
+    res.sendFile(filePath, error => {
+      if (error && !res.headersSent) {
+        console.error("Streaming vidéo :", error);
+        res.status(500).end();
+      }
+    });
+  } catch {
+    return res.status(401).end();
+  }
+});
+
 router.use(authenticate);
 
 import { socialUploadDir } from "../db/paths.js";
@@ -504,6 +560,35 @@ function getAuthorizedMedia(userId, mediaId) {
   if (!media || !canViewPost(userId, media.post_id)) return null;
   return media;
 }
+
+// GENERER UN LIEN DE STREAMING TEMPORAIRE
+router.get("/media/:id/stream-token", (req, res) => {
+  try {
+    const media = getAuthorizedMedia(req.user.id, req.params.id);
+
+    if (!media || media.media_type !== "video") {
+      return res.status(404).json({ error: "Vidéo introuvable ou inaccessible." });
+    }
+
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      return res.status(500).json({ error: "Configuration de sécurité indisponible." });
+    }
+
+    const token = jwt.sign({
+      id: req.user.id,
+      mediaId: String(media.id),
+      purpose: "social_media_stream"
+    }, secret, { expiresIn: "15m" });
+
+    res.json({
+      url: `/api/social/media-stream/${media.id}?token=${encodeURIComponent(token)}`
+    });
+  } catch (error) {
+    console.error("Jeton streaming :", error);
+    res.status(500).json({ error: "Impossible de préparer la lecture vidéo." });
+  }
+});
 
 // AFFICHER UNE PHOTO OU VIDEO
 router.get("/media/:id", (req, res) => {
