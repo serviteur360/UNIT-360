@@ -559,9 +559,14 @@ function SocialMedia({ item, token }) {
           throw new Error("JPEG reçu mais non décodable : " + decodeError.message);
         }
 
-        objectUrl = URL.createObjectURL(blob);
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("Conversion de la photo impossible."));
+          reader.readAsDataURL(blob);
+        });
 
-        if (!cancelled) setSrc(objectUrl);
+        if (!cancelled) setSrc(dataUrl);
       } catch (err) {
         console.error("Erreur média :", err);
         if (!cancelled) setError(err.message || "Erreur inconnue");
