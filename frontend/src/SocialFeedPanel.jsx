@@ -581,6 +581,7 @@ function SocialMedia({ item, token }) {
 
   return item.mediaType === "photo" ? (
     <img src={src} alt={item.originalName}
+      onError={() => setError("Le navigateur a reçu le fichier, mais n'arrive pas à afficher l'image.")}
       style={{ maxWidth: "100%", maxHeight: "450px", borderRadius: "10px" }} />
   ) : (
     <video src={src} controls playsInline preload="metadata"
