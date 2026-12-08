@@ -545,6 +545,20 @@ function SocialMedia({ item, token }) {
         }
 
         const blob = await response.blob();
+        console.log("[PHOTO] MIME:", blob.type, "Taille:", blob.size);
+
+        if (!blob.type.startsWith("image/")) {
+          throw new Error("Le serveur n'a pas transmis un type image : " + blob.type);
+        }
+
+        try {
+          const bitmap = await createImageBitmap(blob);
+          console.log("[PHOTO] Décodage réussi :", bitmap.width, "x", bitmap.height);
+          bitmap.close();
+        } catch (decodeError) {
+          throw new Error("JPEG reçu mais non décodable : " + decodeError.message);
+        }
+
         objectUrl = URL.createObjectURL(blob);
 
         if (!cancelled) setSrc(objectUrl);
