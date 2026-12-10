@@ -10,7 +10,8 @@ const backendDir = fileURLToPath(
 dotenv.config({ path: path.join(backendDir, ".env") });
 
 export const dataDir = path.resolve(
-  process.env.UNIT360_DATA_DIR || backendDir
+  process.env.UNIT360_DATA_DIR ||
+  (process.env.RENDER ? "/var/data" : backendDir)
 );
 
 export const databasePath = path.join(
