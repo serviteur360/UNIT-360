@@ -1,10 +1,13 @@
 import fs from "node:fs";
+import dotenv from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const backendDir = fileURLToPath(
   new URL("../../", import.meta.url)
 );
+
+dotenv.config({ path: path.join(backendDir, ".env") });
 
 export const dataDir = path.resolve(
   process.env.UNIT360_DATA_DIR || backendDir
