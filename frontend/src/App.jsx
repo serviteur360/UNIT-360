@@ -10,6 +10,7 @@ import MarketplacePanel from './MarketplacePanel.jsx';
 import LibraryPanel from './LibraryPanel.jsx';
 import MessagesPanel from './MessagesPanel.jsx';
 import SocialFeedPanel from './SocialFeedPanel.jsx';
+import AcademyPanel from './AcademyPanel.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
@@ -392,7 +393,9 @@ openPanel('profile');
           </section>
         )}
 
-        {currentUser && activePanel === 'social' ? (
+        {currentUser && activePanel === 'academy' ? (
+          <AcademyPanel onBack={closePanel} />
+        ) : currentUser && activePanel === 'social' ? (
           <SocialFeedPanel onBack={closePanel} />
         ) : currentUser && activePanel === 'messages' ? (
           <MessagesPanel onBack={closePanel} />
@@ -578,10 +581,17 @@ openPanel('profile');
         gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
         gap: "18px"
       }}>
-        <Module status="En développement"
+        <Module
               icon="🎓"
               title="Académie"
               text="Apprenez, développez vos compétences et transmettez votre savoir."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                openPanel("academy");
+              }}
             />
 <Module
               icon="📚"
