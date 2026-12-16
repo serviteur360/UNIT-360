@@ -23,6 +23,12 @@ export default function LibraryPanel({ onBack }) {
   const [queue, setQueue] = useState([]);
   const [libraryRole, setLibraryRole] = useState("");
   const [staff, setStaff] = useState([]);
+  const [reviewers, setReviewers] = useState([]);
+  const [assignmentId, setAssignmentId] = useState("");
+  const [reviewerSelection, setReviewerSelection] = useState("");
+  const [rightsHolder, setRightsHolder] = useState("");
+  const [rightsBasis, setRightsBasis] = useState("");
+  const [rightsAccepted, setRightsAccepted] = useState(false);
   const [subscriptions, setSubscriptions] = useState([]);
   const [subscriptionQueue, setSubscriptionQueue] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -69,6 +75,10 @@ export default function LibraryPanel({ onBack }) {
         setQueue(q.publications || []);
         setLibraryRole(q.role || "");
       } catch {}
+      try {
+        const r = await call("/reviewers");
+        setReviewers(r.reviewers || []);
+      } catch { setReviewers([]); }
       try {
         const s = await call("/staff");
         setStaff(s.staff || []);
@@ -307,6 +317,12 @@ export default function LibraryPanel({ onBack }) {
   async function create(e) {
     e.preventDefault();
     setError(""); setMessage("");
+
+    if (!rightsHolder.trim() || !rightsBasis.trim() || !rightsAccepted) {
+      setError("Veuillez compléter et confirmer la déclaration des droits avant le dépôt.");
+      return;
+    }
+
     try {
       const created = await call("/publications", {
         method: "POST", body: JSON.stringify(form)
@@ -356,6 +372,24 @@ export default function LibraryPanel({ onBack }) {
         }
       }
 
+      try {
+        await call(`/publications/${created.publicationId}/rights`, {
+          method: "POST",
+          body: JSON.stringify({
+            rights_holder: rightsHolder.trim(),
+            rights_basis: rightsBasis.trim(),
+            subscription_allowed: ["subscription", "both"].includes(form.access_model),
+            individual_sale_allowed: ["purchase", "both"].includes(form.access_model)
+          })
+        });
+      } catch (rightsError) {
+        setError("Brouillon créé, mais déclaration des droits non enregistrée : " +
+          rightsError.message + ". Reprenez-la depuis Mes manuscrits.");
+        setTab("mine");
+        await load();
+        return;
+      }
+
       setMessage(manuscriptFile
         ? "Manuscrit créé avec son PDF dans l'espace privé."
         : coverFile
@@ -363,6 +397,9 @@ export default function LibraryPanel({ onBack }) {
           : "Manuscrit créé en brouillon.");
       setCoverFile(null);
       setManuscriptFile(null);
+      setRightsHolder("");
+      setRightsBasis("");
+      setRightsAccepted(false);
       setForm({
         title: "", subtitle: "", publication_type: "book",
         abstract: "", language: "fr", access_model: "free", sale_price: 10
@@ -433,13 +470,24 @@ export default function LibraryPanel({ onBack }) {
     }
   }
 
-  async function assign(item) {
-    const reviewer_id = window.prompt("Identifiant de l'évaluateur habilité :");
-    if (!reviewer_id) return;
+  function assign(item) {
+    setAssignmentId(item.id);
+    setReviewerSelection(reviewers[0]?.user_id || "");
+    setError("");
+  }
+
+  async function confirmAssign(item) {
+    if (!reviewerSelection) {
+      setError("Aucun évaluateur actif disponible.");
+      return;
+    }
     try {
       await call(`/publications/${item.id}/assign-reviewer`, {
-        method: "POST", body: JSON.stringify({ reviewer_id })
+        method: "POST",
+        body: JSON.stringify({ reviewer_id: reviewerSelection })
       });
+      setAssignmentId("");
+      setReviewerSelection("");
       setMessage("Évaluateur attribué.");
       await load();
     } catch (e) { setError(e.message); }
@@ -677,6 +725,23 @@ export default function LibraryPanel({ onBack }) {
         <option value="purchase">Achat individuel</option>
         <option value="both">Abonnement et achat</option>
       </select>
+
+      <h4>Déclaration des droits d'auteur</h4>
+      <p>Ces informations sont nécessaires avant la soumission du manuscrit à l'édition.</p>
+      <label>Titulaire des droits</label>
+      <input style={field} required maxLength="250" value={rightsHolder}
+        onChange={e => setRightsHolder(e.target.value)}
+        placeholder="Nom de l'auteur ou du titulaire des droits"/>
+      <label>Fondement des droits</label>
+      <textarea style={field} required rows="3" maxLength="2000"
+        value={rightsBasis}
+        onChange={e => setRightsBasis(e.target.value)}
+        placeholder="Ex. : œuvre originale dont je suis l'auteur, contrat ou licence..."/>
+      <label style={{display:"block",margin:"12px 0"}}>
+        <input type="checkbox" checked={rightsAccepted}
+          onChange={e => setRightsAccepted(e.target.checked)}/>
+        {" "}Je confirme être habilité à déclarer ces droits et autoriser le mode d'accès choisi.
+      </label>
       {["purchase", "both"].includes(form.access_model) && <>
         <label>Prix de vente individuel (USD)</label>
         <input style={field} type="number" min="0.01" max="100000" step="0.01"
@@ -741,8 +806,21 @@ export default function LibraryPanel({ onBack }) {
     {tab === "queue" && queue.map(p => <article key={p.id} style={card}>
       <h3>{p.title}</h3>
       <p>{p.publication_type} · {p.status}</p>
-      {libraryRole !== "reviewer" &&
-        <button style={button} onClick={() => assign(p)}>Attribuer un évaluateur</button>}
+      {libraryRole !== "reviewer" && <>
+        <button style={button} onClick={() => assign(p)}>Attribuer un évaluateur</button>
+        {assignmentId === p.id && <div style={card}>
+          <label>Choisir un évaluateur actif</label>
+          <select style={field} value={reviewerSelection}
+            onChange={e => setReviewerSelection(e.target.value)}>
+            <option value="">Sélectionner un évaluateur</option>
+            {reviewers.map(r => <option key={r.user_id} value={r.user_id}>{r.full_name}</option>)}
+          </select>
+          {!reviewers.length && <p>Aucun évaluateur actif disponible.</p>}
+          <button style={button} disabled={!reviewerSelection}
+            onClick={() => confirmAssign(p)}>Confirmer l'attribution</button>
+          <button style={button} onClick={() => setAssignmentId("")}>Annuler</button>
+        </div>}
+      </>}
       {libraryRole === "reviewer" &&
         <button style={button} onClick={() => review(p)}>Évaluer</button>}
       {libraryRole === "manager" &&

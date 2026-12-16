@@ -24,6 +24,30 @@ router.get("/staff", (req, res) => {
   res.json({ staff });
 });
 
+
+// Liste des évaluateurs actifs pour les responsables éditoriaux
+router.get("/reviewers", (req, res) => {
+  const access = db.prepare(
+    "SELECT role FROM library_staff WHERE user_id=? AND status='active'"
+  ).get(req.user.id);
+
+  if (!access || !["manager", "editor"].includes(access.role)) {
+    return res.status(403).json({ error: "Accès éditorial refusé." });
+  }
+
+  const reviewers = db.prepare(`
+    SELECT s.user_id, u.full_name
+    FROM library_staff s
+    JOIN users u ON u.id=s.user_id
+    WHERE s.role='reviewer'
+      AND s.status='active'
+      AND u.status='active'
+    ORDER BY u.full_name
+  `).all();
+
+  res.json({ reviewers });
+});
+
 router.post("/staff", (req, res) => {
   if (!isManager(req.user.id))
     return res.status(403).json({ error: "Accès réservé au manager." });
