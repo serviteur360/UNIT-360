@@ -35,7 +35,7 @@ export default function LibraryPanel({ onBack }) {
   const [purchases, setPurchases] = useState([]);
   const [purchaseQueue, setPurchaseQueue] = useState([]);
   const [readerPublication, setReaderPublication] = useState(null);
-  const [readerUrl, setReaderUrl] = useState("");
+  const [readerData, setReaderData] = useState(null);
   const [uploading, setUploading] = useState("");
   const [coverFile, setCoverFile] = useState(null);
   const [manuscriptFile, setManuscriptFile] = useState(null);
@@ -91,11 +91,6 @@ export default function LibraryPanel({ onBack }) {
 
   useEffect(() => { load(); }, []);
 
-  useEffect(() => {
-    return () => {
-      if (readerUrl) URL.revokeObjectURL(readerUrl);
-    };
-  }, [readerUrl]);
 
   async function uploadManuscript(publicationId, file) {
     if (!file) return;
@@ -161,8 +156,8 @@ export default function LibraryPanel({ onBack }) {
         throw new Error(result.error || "Lecture impossible.");
       }
       const blob = await response.blob();
-      if (readerUrl) URL.revokeObjectURL(readerUrl);
-      setReaderUrl(URL.createObjectURL(blob));
+      const buffer = await blob.arrayBuffer();
+      setReaderData(new Uint8Array(buffer));
       setReaderPublication(publication);
     } catch (e) {
       setError(e.message);
@@ -193,8 +188,7 @@ export default function LibraryPanel({ onBack }) {
 
   function closeReader() {
     setReaderPublication(null);
-    if (readerUrl) URL.revokeObjectURL(readerUrl);
-    setReaderUrl("");
+    setReaderData(null);
   }
 
   async function requestSubscription() {
@@ -558,7 +552,7 @@ export default function LibraryPanel({ onBack }) {
     {error && <p style={{color:"#ff9999"}}>{error}</p>}
 
 
-    {readerPublication && readerUrl && <section style={{
+    {readerPublication && readerData && <section style={{
       ...card, position:"fixed", inset:"3%", zIndex:1000,
       overflow:"auto", margin:0, boxShadow:"0 0 0 100vmax rgba(0,0,0,.75)"
     }}>
@@ -568,7 +562,7 @@ export default function LibraryPanel({ onBack }) {
         Enregistrer ma progression
       </button>
       <div style={{width:"100%",height:"75vh",marginTop:12}}>
-        <PdfReader url={readerUrl} />
+        <PdfReader data={readerData} />
       </div>
       <p style={{color:"#596579"}}>
         Lecture réservée à votre compte. Le document n'est pas proposé au téléchargement.

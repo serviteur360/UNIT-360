@@ -6,7 +6,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString();
 
-export default function PdfReader({ url }) {
+export default function PdfReader({ data }) {
   const containerRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -21,7 +21,7 @@ export default function PdfReader({ url }) {
       setError("");
 
       try {
-        documentTask = pdfjsLib.getDocument(url);
+        documentTask = pdfjsLib.getDocument({ data });
         const pdf = await documentTask.promise;
 
         if (cancelled) {
@@ -89,7 +89,7 @@ export default function PdfReader({ url }) {
         documentTask.destroy().catch(() => {});
       }
     };
-  }, [url]);
+  }, [data]);
 
   return (
     <div>
