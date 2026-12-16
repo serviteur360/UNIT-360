@@ -70,7 +70,7 @@ export default function PdfReader({ url }) {
       } catch (err) {
         if (!cancelled) {
           console.error("Lecteur PDF:", err);
-          setError("Impossible d'afficher ce document PDF.");
+          setError(`${err.name || "Erreur"} : ${err.message || "Erreur PDF inconnue"}`);
           setLoading(false);
         }
       }
