@@ -31,6 +31,7 @@ export default function LibraryPanel({ onBack }) {
   const [readerUrl, setReaderUrl] = useState("");
   const [uploading, setUploading] = useState("");
   const [coverFile, setCoverFile] = useState(null);
+  const [manuscriptFile, setManuscriptFile] = useState(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState({
@@ -333,10 +334,35 @@ export default function LibraryPanel({ onBack }) {
         }
       }
 
-      setMessage(coverFile
-        ? "Manuscrit créé avec sa couverture."
-        : "Manuscrit créé en brouillon.");
+      if (manuscriptFile) {
+        const data = new FormData();
+        data.append("manuscript", manuscriptFile);
+        const response = await fetch(
+          API + `/publications/${created.publicationId}/file`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token()}` },
+            body: data
+          }
+        );
+        const result = await response.json();
+        if (!response.ok) {
+          setError("Brouillon créé, mais PDF non déposé : " +
+            (result.error || "erreur inconnue") +
+            ". Vous pourrez réessayer depuis Mes manuscrits.");
+          setTab("mine");
+          await load();
+          return;
+        }
+      }
+
+      setMessage(manuscriptFile
+        ? "Manuscrit créé avec son PDF dans l'espace privé."
+        : coverFile
+          ? "Manuscrit créé avec sa couverture."
+          : "Manuscrit créé en brouillon.");
       setCoverFile(null);
+      setManuscriptFile(null);
       setForm({
         title: "", subtitle: "", publication_type: "book",
         abstract: "", language: "fr", access_model: "free", sale_price: 10
@@ -603,6 +629,36 @@ export default function LibraryPanel({ onBack }) {
         onChange={e => setCoverFile(e.target.files?.[0] || null)}
       />
       {coverFile && <small>Image sélectionnée : {coverFile.name}</small>}
+      <label>Manuscrit PDF (25 Mo maximum)</label>
+      <input
+        style={field}
+        type="file"
+        accept="application/pdf,.pdf"
+        onChange={e => {
+          const file = e.target.files?.[0] || null;
+          if (!file) {
+            setManuscriptFile(null);
+            return;
+          }
+          if (!file.name.toLowerCase().endsWith(".pdf") ||
+              (file.type && file.type !== "application/pdf")) {
+            setError("Veuillez sélectionner un fichier PDF valide.");
+            setManuscriptFile(null);
+            e.target.value = "";
+            return;
+          }
+          if (file.size > 25 * 1024 * 1024) {
+            setError("Le fichier PDF dépasse la limite de 25 Mo.");
+            setManuscriptFile(null);
+            e.target.value = "";
+            return;
+          }
+          setError("");
+          setManuscriptFile(file);
+        }}
+      />
+      {manuscriptFile &&
+        <small>PDF sélectionné : {manuscriptFile.name}</small>}
       <label>Résumé</label>
       <textarea style={field} rows="5" value={form.abstract}
         onChange={e => setForm({...form,abstract:e.target.value})}/>
