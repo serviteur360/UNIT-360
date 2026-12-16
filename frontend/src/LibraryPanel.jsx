@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import PdfReader from "./PdfReader.jsx";
 
 const API = "/api/library";
 const token = () => localStorage.getItem("unite360_token");
@@ -566,11 +567,9 @@ export default function LibraryPanel({ onBack }) {
       <button style={button} onClick={() => saveProgress(readerPublication.id)}>
         Enregistrer ma progression
       </button>
-      <iframe
-        title={`Lecture de ${readerPublication.title}`}
-        src={readerUrl}
-        style={{width:"100%",height:"75vh",border:"1px solid #ccd4dc",marginTop:12}}
-      />
+      <div style={{width:"100%",height:"75vh",marginTop:12}}>
+        <PdfReader url={readerUrl} />
+      </div>
       <p style={{color:"#596579"}}>
         Lecture réservée à votre compte. Le document n'est pas proposé au téléchargement.
         Des captures d'écran ou copies externes restent techniquement possibles.
