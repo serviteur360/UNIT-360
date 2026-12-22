@@ -16,6 +16,7 @@ import libraryGovernanceRoutes from "./routes/library-governance.js";
 import libraryReaderRoutes from "./routes/library-reader.js";
 import marketplaceRoutes from "./routes/marketplace.js";
 import billingRoutes from "./routes/billing.js";
+import academyRoutes from "./routes/academy.js";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,6 +75,7 @@ app.use("/api/library", libraryGovernanceRoutes);
 app.use("/api/library", libraryReaderRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
 app.use("/api/billing", billingRoutes);
+app.use("/api/academy", academyRoutes);
 
 // ============================================
 // ROUTES
