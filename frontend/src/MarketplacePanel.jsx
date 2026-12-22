@@ -64,9 +64,12 @@ export default function MarketplacePanel({ onBack }) {
       });
       if (!response.ok) throw new Error("Organisations indisponibles.");
       const orgs = await response.json();
+      const eligibleOrganizations = (orgs.organizations || []).filter(
+        o => ["admin", "advisor", "entrepreneur"].includes(o.role)
+      );
       setOrganizations(orgs.organizations || []);
-      if (!form.organizationId && orgs.organizations?.length) {
-        setForm(f => ({ ...f, organizationId: orgs.organizations[0].id }));
+      if (!form.organizationId && eligibleOrganizations.length) {
+        setForm(f => ({ ...f, organizationId: eligibleOrganizations[0].id }));
       }
     } catch (e) {
       setError(previous => previous ? previous + " | " + e.message : e.message);
@@ -381,7 +384,7 @@ export default function MarketplacePanel({ onBack }) {
           <select style={field} value={form.organizationId}
             onChange={e => setForm({ ...form, organizationId: e.target.value })} required>
             <option value="">Choisir une organisation</option>
-            {organizations.map(o => <option key={o.id} value={o.id}>{o.name} · {o.role}</option>)}
+            {organizations.filter(o => ["admin", "advisor", "entrepreneur"].includes(o.role)).map(o => <option key={o.id} value={o.id}>{o.name} · {o.role}</option>)}
           </select>
 
           <label>Titre</label>

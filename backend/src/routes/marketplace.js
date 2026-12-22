@@ -50,9 +50,10 @@ const upload = multer({
 
 function canManageListing(userId, listing) {
   const role = membership(userId, listing.organization_id);
-  return role && (
-    listing.created_by === userId || manager(role.role)
-  );
+  return Boolean(role && (
+    manager(role.role) ||
+    (role.role === "entrepreneur" && listing.created_by === userId)
+  ));
 }
 
 function manager(role) {
@@ -136,10 +137,14 @@ router.get("/orders/seller", (req, res) => {
     FROM marketplace_orders o
     JOIN marketplace_listings l ON l.id=o.listing_id
     JOIN users u ON u.id=o.buyer_id
-    WHERE l.created_by=? OR EXISTS (
+    WHERE EXISTS (
       SELECT 1 FROM memberships m
       WHERE m.user_id=? AND m.organization_id=l.organization_id
-      AND m.status='active' AND m.role IN ('admin','advisor')
+        AND m.status='active'
+        AND (
+          m.role IN ('admin','advisor')
+          OR (m.role='entrepreneur' AND l.created_by=?)
+        )
     )
     ORDER BY o.created_at DESC
   `).all(req.user.id, req.user.id);
@@ -210,6 +215,17 @@ router.patch("/orders/:id/status", (req, res) => {
   if (!canManageListing(req.user.id, order))
     return res.status(403).json({ error: "Action réservée au vendeur." });
 
+  const hasVerifiedPayment = db.prepare(`
+    SELECT 1 FROM marketplace_payments
+    WHERE order_id=? AND status='verified'
+    LIMIT 1
+  `).get(order.id);
+
+  if (!hasVerifiedPayment)
+    return res.status(403).json({
+      error: "Un paiement vérifié est requis pour faire progresser cette commande."
+    });
+
   const next = req.body.status;
   const allowed = {
     confirmed: ["processing"],
@@ -246,6 +262,8 @@ router.post("/listings", (req, res) => {
     const role = membership(req.user.id, organizationId);
 
     if (!role) return res.status(403).json({ error: "Adhésion active requise." });
+    if (!["admin", "advisor", "entrepreneur"].includes(role.role))
+      return res.status(403).json({ error: "Votre rôle ne permet pas de créer une offre." });
     if (!title?.trim() || title.trim().length > 200)
       return res.status(400).json({ error: "Titre obligatoire (200 caractères maximum)." });
     if (!["product","service","book"].includes(listingType))
@@ -506,11 +524,19 @@ router.post("/orders/:id/payment", (req, res) => {
   }
 });
 
-// Vérification réservée aux responsables de l'organisation vendeuse.
+// Vérification atomique réservée aux responsables de l'organisation vendeuse.
 router.patch("/payments/:id/verify", (req, res) => {
+  let transactionStarted = false;
+  const conflict = (message) => {
+    const error = new Error(message);
+    error.statusCode = 409;
+    return error;
+  };
+
   try {
     const payment = db.prepare(`
-      SELECT p.*,o.listing_id,l.organization_id
+      SELECT p.*,o.listing_id,o.approval_status,o.status AS order_status,
+             l.organization_id
       FROM marketplace_payments p
       JOIN marketplace_orders o ON o.id=p.order_id
       JOIN marketplace_listings l ON l.id=o.listing_id
@@ -518,6 +544,7 @@ router.patch("/payments/:id/verify", (req, res) => {
     `).get(req.params.id);
 
     if (!payment) return res.status(404).json({ error: "Paiement introuvable." });
+
     const role = membership(req.user.id,payment.organization_id);
     if (!role || !manager(role.role))
       return res.status(403).json({ error: "Validation réservée aux responsables vendeurs." });
@@ -526,23 +553,59 @@ router.patch("/payments/:id/verify", (req, res) => {
     if (!["verified","rejected"].includes(status))
       return res.status(400).json({ error: "Décision invalide." });
 
-    db.prepare(`
+    if (payment.status !== "pending")
+      return res.status(409).json({ error: "Ce paiement a déjà été traité." });
+
+    if (status === "verified" &&
+        (payment.approval_status !== "approved" || payment.order_status !== "pending")) {
+      return res.status(409).json({
+        error: "La commande doit être approuvée et en attente pour vérifier ce paiement."
+      });
+    }
+
+    db.exec("BEGIN IMMEDIATE");
+    transactionStarted = true;
+
+    const paymentUpdate = db.prepare(`
       UPDATE marketplace_payments
       SET status=?,verified_by=?,verified_at=CURRENT_TIMESTAMP
       WHERE id=? AND status='pending'
     `).run(status,req.user.id,payment.id);
 
+    if (Number(paymentUpdate.changes) !== 1)
+      throw conflict("Le paiement a été traité entre-temps.");
+
     if (status === "verified") {
-      db.prepare(`
-        UPDATE marketplace_orders SET status='confirmed'
-        WHERE id=? AND status='pending'
+      const orderUpdate = db.prepare(`
+        UPDATE marketplace_orders
+        SET status='confirmed'
+        WHERE id=? AND status='pending' AND approval_status='approved'
       `).run(payment.order_id);
+
+      if (Number(orderUpdate.changes) !== 1)
+        throw conflict("La commande ne peut plus être confirmée.");
     }
+
+    db.exec("COMMIT");
+    transactionStarted = false;
 
     res.json({ id:payment.id,status });
   } catch (error) {
+    if (transactionStarted) {
+      try {
+        db.exec("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Marketplace rollback paiement:",rollbackError);
+      }
+    }
+
     console.error("Marketplace vérification paiement:",error);
-    res.status(500).json({ error: "Vérification impossible." });
+    const statusCode = error.statusCode === 409 ? 409 : 500;
+    res.status(statusCode).json({
+      error: statusCode === 409
+        ? error.message
+        : "Vérification impossible."
+    });
   }
 });
 
