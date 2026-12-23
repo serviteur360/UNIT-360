@@ -183,7 +183,7 @@ export default function MarketplacePanel({ onBack }) {
       const message = `Bonjour, concernant ma commande UNITÉ 360 ${order.id}, montant ${order.amount} ${order.currency}. Merci de me communiquer les modalités de paiement.`;
       if (info.mpesa) window.alert(`M-Pesa : ${info.mpesa}`);
       if (info.whatsapp) {
-        const phone = info.whatsapp.replace(/\\D/g, "");
+        const phone = info.whatsapp.replace(/\D/g, "");
         window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank");
       } else if (info.email) {
         window.location.href = `mailto:${info.email}?subject=${encodeURIComponent("Commande UNITÉ 360")}&body=${encodeURIComponent(message)}`;
