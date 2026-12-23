@@ -59,7 +59,7 @@ function upsertKethaRecord(db, {
     : {};
 
   metadata.framework = "KETHA";
-  metadata.phase = recordType === "ACTION" ? "AGIR" : "EVALUER";
+  metadata.phase = recordType === "ACTION" ? "AGIR" : recordType === "LECON" ? "APPRENDRE" : "EVALUER";
   metadata.source_diagnostic_id = action.diagnostic_id;
   metadata.source_action_id = action.id;
   metadata.source_kind = sourceKind;
