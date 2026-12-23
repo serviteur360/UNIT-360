@@ -202,6 +202,7 @@ router.post("/", (req, res) => {
       });
     }
 
+
     const relatedRecordId = body.related_record_id || null;
 
     if (relatedRecordId) {
@@ -243,6 +244,61 @@ router.post("/", (req, res) => {
 
     db.exec("BEGIN IMMEDIATE");
     transactionStarted = true;
+
+    // Vérifier les rattachements KETHA dans l'organisation active.
+    const rejectEntity = (status, payload) => {
+      db.exec("ROLLBACK");
+      transactionStarted = false;
+      return res.status(status).json(payload);
+    };
+
+    if (["organization", "project", "task"].includes(entityType)) {
+      if (typeof entityId !== "string" || !entityId.trim()) {
+        return rejectEntity(400, {
+          error: "Identifiant de rattachement invalide."
+        });
+      }
+
+      if (entityType === "organization" && entityId !== organizationId) {
+        return rejectEntity(403, {
+          error: "Le rattachement ne correspond pas à cette organisation."
+        });
+      }
+
+      if (entityType === "project") {
+        const project = db.prepare(`
+          SELECT id
+          FROM projects
+          WHERE id = ? AND organization_id = ?
+        `).get(entityId, organizationId);
+
+        if (!project) {
+          return rejectEntity(400, {
+            error: "Projet inexistant ou appartenant à une autre organisation."
+          });
+        }
+      }
+
+      if (entityType === "task") {
+        const task = db.prepare(`
+          SELECT t.id
+          FROM tasks t
+          LEFT JOIN projects p
+            ON p.id = t.project_id
+           AND p.organization_id = t.organization_id
+          WHERE t.id = ?
+            AND t.organization_id = ?
+            AND (t.project_id IS NULL OR p.id IS NOT NULL)
+        `).get(entityId, organizationId);
+
+        if (!task) {
+          return rejectEntity(400, {
+            error: "Tâche inexistante ou appartenant à une autre organisation."
+          });
+        }
+      }
+    }
+
 
     db.prepare(`
       INSERT INTO intelligence_records (
