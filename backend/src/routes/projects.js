@@ -248,6 +248,57 @@ router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
     db.exec("BEGIN IMMEDIATE");
     transaction = true;
 
+    // Un diagnostic partagé ne peut produire qu'un seul projet.
+    const existingLinks = db.prepare(`
+      SELECT p.id
+      FROM project_diagnostics pd
+      JOIN projects p ON p.id = pd.project_id
+      WHERE pd.diagnostic_id = ?
+        AND p.organization_id = ?
+      ORDER BY pd.linked_at ASC
+    `).all(diagnostic.id, req.organizationId);
+
+    if (existingLinks.length > 1) {
+      db.exec("ROLLBACK");
+      transaction = false;
+
+      return res.status(409).json({
+        error: "Ce diagnostic est déjà lié à plusieurs projets. Une vérification est nécessaire.",
+        diagnosticId: diagnostic.id,
+        projectsFound: existingLinks.length
+      });
+    }
+
+    if (existingLinks.length === 1) {
+      const existingProjectId = existingLinks[0].id;
+      const actionsFound = db.prepare(`
+        SELECT COUNT(*) AS total
+        FROM pme_diagnostic_actions
+        WHERE diagnostic_id = ?
+      `).get(diagnostic.id).total;
+
+      const tasksExisting = db.prepare(`
+        SELECT COUNT(*) AS total
+        FROM tasks
+        WHERE project_id = ?
+          AND organization_id = ?
+          AND source_action_id IS NOT NULL
+      `).get(existingProjectId, req.organizationId).total;
+
+      db.exec("COMMIT");
+      transaction = false;
+
+      return res.status(200).json({
+        message: "Ce diagnostic possède déjà un projet.",
+        project: findProject(existingProjectId, req.organizationId),
+        diagnosticId: diagnostic.id,
+        actionsFound,
+        tasksCreated: 0,
+        tasksExisting,
+        alreadyExists: true
+      });
+    }
+
     db.prepare(`
       INSERT INTO projects (
         id, organization_id, title, description, status, owner_id
