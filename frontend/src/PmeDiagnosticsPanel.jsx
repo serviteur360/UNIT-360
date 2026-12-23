@@ -13,6 +13,7 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
   const [confidentiality, setConfidentiality] = useState("private");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [transformingId, setTransformingId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [itemDomain, setItemDomain] = useState("management");
@@ -95,6 +96,53 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
       setError(err.message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function transformDiagnostic(diagnostic) {
+    setTransformingId(diagnostic.id);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/projects/from-diagnostic", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          diagnosticId: diagnostic.id,
+          organizationId
+        })
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.message || "Impossible de transformer ce diagnostic."
+        );
+      }
+
+      const projectName = data.project?.title || diagnostic.title;
+
+      if (data.alreadyExists) {
+        setMessage(
+          "Le projet « " + projectName + " » existe déjà. " +
+          (data.tasksExisting || 0) + " tâche(s) source déjà associée(s)."
+        );
+      } else {
+        setMessage(
+          "Projet « " + projectName + " » créé. " +
+          (data.tasksCreated || 0) + " tâche(s) créée(s) à partir de " +
+          (data.actionsFound || 0) + " action(s)."
+        );
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTransformingId("");
     }
   }
 
@@ -335,6 +383,21 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
                 >
                   Ouvrir
                 </button>
+                {diagnostic.confidentiality === "organization" &&
+                  (diagnostic.created_by === currentUser?.id ||
+                    ["admin", "advisor"].includes(role)) && (
+                    <button
+                      type="button"
+                      className="pme-button"
+                      disabled={Boolean(transformingId)}
+                      onClick={() => transformDiagnostic(diagnostic)}
+                      style={{ marginLeft: 8 }}
+                    >
+                      {transformingId === diagnostic.id
+                        ? "Transformation..."
+                        : "Transformer en projet"}
+                    </button>
+                  )}
               </div>
             ))
           )}
