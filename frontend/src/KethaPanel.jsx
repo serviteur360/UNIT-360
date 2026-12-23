@@ -325,10 +325,13 @@ export default function KethaPanel({ userId, onBack }) {
   const [organizations, setOrganizations] = useState([]);
   const [organizationId, setOrganizationId] = useState("");
   const [records, setRecords] = useState([]);
+  const [diagnostics, setDiagnostics] = useState([]);
+  const [sourceDiagnosticId, setSourceDiagnosticId] = useState("");
   const [form, setForm] = useState(initialForm);
   const [evaluation, setEvaluation] = useState(initialEvaluation);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [workflowSavingId, setWorkflowSavingId] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [selectedPhase, setSelectedPhase] = useState("OBSERVER");
@@ -356,6 +359,30 @@ export default function KethaPanel({ userId, onBack }) {
     }
 
     setRecords(data.records || []);
+  }, [token]);
+
+  const loadDiagnostics = useCallback(async (id) => {
+    if (!id) {
+      setDiagnostics([]);
+      return;
+    }
+
+    const response = await fetch(
+      `/api/pme-diagnostics/organizations/${encodeURIComponent(id)}`,
+      { headers }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || data.message || "Impossible de charger les diagnostics.");
+    }
+
+    setDiagnostics(
+      (Array.isArray(data) ? data : []).filter(
+        diagnostic => diagnostic.confidentiality === "organization"
+      )
+    );
   }, [token]);
 
   useEffect(() => {
@@ -391,7 +418,10 @@ export default function KethaPanel({ userId, onBack }) {
           setOrganizationId(selectedOrganization.id);
           localStorage.setItem(storageKey, selectedOrganization.id);
 
-          await loadRecords(selectedOrganization.id);
+          await Promise.all([
+            loadRecords(selectedOrganization.id),
+            loadDiagnostics(selectedOrganization.id)
+          ]);
         }
       } catch (err) {
         if (active) setError(err.message);
@@ -405,18 +435,20 @@ export default function KethaPanel({ userId, onBack }) {
     return () => {
       active = false;
     };
-  }, [loadRecords, userId]);
+  }, [loadRecords, loadDiagnostics, userId]);
 
   async function changeOrganization(event) {
     const id = event.target.value;
 
     setOrganizationId(id);
+    setDiagnostics([]);
+    setSourceDiagnosticId("");
     localStorage.setItem(`unite360_ketha_org_${userId}`, id);
     setError("");
     setMessage("");
 
     try {
-      await loadRecords(id);
+      await Promise.all([loadRecords(id), loadDiagnostics(id)]);
     } catch (err) {
       setError(err.message);
     }
@@ -435,6 +467,16 @@ export default function KethaPanel({ userId, onBack }) {
   async function submitRecord(event) {
     event.preventDefault();
 
+    if (selectedPhase === "DECIDER" && !sourceDiagnosticId) {
+      setError("Sélectionnez le diagnostic partagé auquel cette décision se rapporte.");
+      return;
+    }
+
+    if (selectedPhase === "DECIDER" && form.confidentiality !== "organization") {
+      setError("Une décision liée à un diagnostic doit être partagée avec l'organisation.");
+      return;
+    }
+
     setSaving(true);
     setError("");
     setMessage("");
@@ -451,6 +493,9 @@ export default function KethaPanel({ userId, onBack }) {
           metadata: {
             framework: "KETHA",
             phase: selectedPhase,
+            ...(selectedPhase === "DECIDER"
+              ? { source_diagnostic_id: sourceDiagnosticId }
+              : {}),
             ...(selectedPhase === "EVALUER" ? { evaluation } : {})
           }
         })
@@ -476,7 +521,42 @@ export default function KethaPanel({ userId, onBack }) {
     }
   }
 
+  async function runWorkflowAction(record, action) {
+    setWorkflowSavingId(record.id);
+    setError("");
+    setMessage("");
+
+    try {
+      const response = await fetch(
+        `/api/intelligence/${encodeURIComponent(record.id)}/workflow`,
+        {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ organizationId, action })
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Action KETHA impossible.");
+      }
+
+      setMessage("Action KETHA enregistrée. L'historique a été actualisé.");
+      await loadRecords(organizationId);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setWorkflowSavingId(null);
+    }
+  }
+
   const currentPhase = phases.find(p => p.id === selectedPhase);
+  const selectedOrganization = organizations.find(
+    org => org.id === organizationId
+  );
+  const currentRole = selectedOrganization?.role;
+  const canApproveWorkflow = ["admin", "advisor"].includes(currentRole);
 
   const kethaRecords = records.filter(record =>
     record.metadata?.framework === "KETHA"
@@ -851,6 +931,32 @@ export default function KethaPanel({ userId, onBack }) {
                 </select>
               </label>
 
+              {selectedPhase === "DECIDER" && (
+                <label>
+                  Diagnostic PME concerné (obligatoire)
+                  <select
+                    style={styles.input}
+                    value={sourceDiagnosticId}
+                    onChange={e => setSourceDiagnosticId(e.target.value)}
+                    required
+                  >
+                    <option value="">Choisir un diagnostic partagé</option>
+                    {diagnostics.map(diagnostic => (
+                      <option key={diagnostic.id} value={diagnostic.id}>
+                        {diagnostic.title}
+                      </option>
+                    ))}
+                  </select>
+                  <small style={styles.muted}>
+                    Seuls les diagnostics partagés avec cette organisation sont proposés.
+                    La décision devra ensuite être approuvée par un administrateur ou un conseiller.
+                    {diagnostics.length === 0
+                      ? " Aucun diagnostic partagé accessible actuellement."
+                      : ""}
+                  </small>
+                </label>
+              )}
+
               <label>
                 Titre
                 <input
@@ -962,7 +1068,9 @@ export default function KethaPanel({ userId, onBack }) {
 
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || (selectedPhase === "DECIDER" && (
+                  !sourceDiagnosticId || form.confidentiality !== "organization"
+                ))}
                 style={{
                   ...styles.button,
                   marginTop: 5,
@@ -1073,6 +1181,118 @@ export default function KethaPanel({ userId, onBack }) {
                   <small style={styles.muted}>
                     Vérification : {record.verification_status}
                   </small>
+
+                  {record.confidentiality === "organization" && (
+                    <section style={{
+                      ...styles.card,
+                      marginTop: 12,
+                      padding: 12,
+                      textAlign: "left"
+                    }}>
+                      <h4 style={{ marginTop: 0, color: "#8ea2ff" }}>
+                        VALIDATION HUMAINE KETHA
+                      </h4>
+
+                      {record.record_type === "DECISION" && (
+                        <>
+                          <p style={styles.muted}>
+                            Statut : {record.metadata?.workflow?.decision_status || "En attente d'approbation"}
+                            {record.metadata?.workflow?.sensitive ? " · Décision stratégique" : ""}
+                          </p>
+
+                          {currentRole === "admin" &&
+                            !record.metadata?.workflow?.sensitive &&
+                            record.metadata?.workflow?.decision_status !== "approved" && (
+                              <button
+                                type="button"
+                                style={styles.secondary}
+                                disabled={workflowSavingId === record.id}
+                                onClick={() => runWorkflowAction(record, "mark_sensitive")}
+                              >
+                                Classer comme stratégique
+                              </button>
+                            )}
+
+                          {canApproveWorkflow &&
+                            record.metadata?.workflow?.decision_status !== "approved" &&
+                            (!record.metadata?.workflow?.sensitive || currentRole === "admin") && (
+                              <button
+                                type="button"
+                                style={styles.button}
+                                disabled={workflowSavingId === record.id}
+                                onClick={() => runWorkflowAction(record, "approve_decision")}
+                              >
+                                Approuver la décision
+                              </button>
+                            )}
+                        </>
+                      )}
+
+                      {["PREUVE", "RESULTAT"].includes(record.record_type) && (
+                        <>
+                          {canApproveWorkflow &&
+                            !["verified", "disputed"].includes(record.verification_status) && (
+                              <button
+                                type="button"
+                                style={styles.button}
+                                disabled={workflowSavingId === record.id}
+                                onClick={() => runWorkflowAction(record, "verify")}
+                              >
+                                Vérifier
+                              </button>
+                            )}
+
+                          {canApproveWorkflow &&
+                            record.verification_status !== "disputed" && (
+                              <button
+                                type="button"
+                                style={styles.secondary}
+                                disabled={workflowSavingId === record.id}
+                                onClick={() => runWorkflowAction(record, "dispute")}
+                              >
+                                Contester
+                              </button>
+                            )}
+                        </>
+                      )}
+
+                      {record.record_type === "LECON" && (
+                        <>
+                          <p style={styles.muted}>
+                            Capitalisation : {record.metadata?.workflow?.capitalization_status || "Non demandée"}
+                          </p>
+
+                          {(String(record.author_id) === String(userId) || canApproveWorkflow) &&
+                            record.metadata?.workflow?.capitalization_status !== "approved" && (
+                              <button
+                                type="button"
+                                style={styles.secondary}
+                                disabled={workflowSavingId === record.id}
+                                onClick={() => runWorkflowAction(record, "request_capitalization")}
+                              >
+                                Demander la capitalisation
+                              </button>
+                            )}
+
+                          {canApproveWorkflow &&
+                            record.metadata?.workflow?.capitalization_status === "pending" && (
+                              <button
+                                type="button"
+                                style={styles.button}
+                                disabled={workflowSavingId === record.id}
+                                onClick={() => runWorkflowAction(record, "approve_capitalization")}
+                              >
+                                Approuver la capitalisation
+                              </button>
+                            )}
+                        </>
+                      )}
+
+                      {workflowSavingId === record.id && (
+                        <p style={styles.muted}>Traitement en cours...</p>
+                      )}
+                    </section>
+                  )}
                 </article>
               ))
             )}

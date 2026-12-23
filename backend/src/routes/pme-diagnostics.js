@@ -1,6 +1,7 @@
 import express from "express";
 import { randomUUID } from "node:crypto";
 import { db } from "../db/connection.js";
+import { syncDiagnosticAction } from "../services/ketha-sync.js";
 import { authenticate } from "../middleware/authenticate.js";
 
 const router = express.Router();
@@ -520,6 +521,18 @@ router.post("/:diagnosticId/actions", (req, res) => {
     `).get(id);
 
     db.prepare("INSERT INTO pme_diagnostic_action_history (id, action_id, diagnostic_id, status, result, learning, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)").run(randomUUID(), id, diagnostic.id, status, result === null ? null : result.trim(), learning === null ? null : learning.trim(), req.user.id);
+    const linkedProject = db.prepare(
+      "SELECT project_id FROM project_diagnostics WHERE diagnostic_id = ?"
+    ).get(diagnostic.id);
+
+    if (linkedProject) {
+      syncDiagnosticAction(db, {
+        diagnostic, action,
+        projectId: linkedProject.project_id,
+        actorId: req.user.id
+      });
+    }
+
     db.exec("COMMIT");
     transactionStarted = false;
     res.status(201).json(action);
@@ -675,6 +688,18 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
       WHERE a.id = ?
     `).get(action.id);
 
+    const linkedProject = db.prepare(
+      "SELECT project_id FROM project_diagnostics WHERE diagnostic_id = ?"
+    ).get(diagnostic.id);
+
+    if (linkedProject) {
+      syncDiagnosticAction(db, {
+        diagnostic, action: updatedAction,
+        projectId: linkedProject.project_id,
+        actorId: req.user.id
+      });
+    }
+
     db.exec("COMMIT");
     transactionStarted = false;
     res.json(updatedAction);
@@ -694,6 +719,7 @@ router.patch("/:diagnosticId/actions/:actionId", (req, res) => {
 
 // SUPPRIMER UNE ACTION
 router.delete("/:diagnosticId/actions/:actionId", (req, res) => {
+  let transactionStarted = false;
   try {
     const diagnostic = getDiagnostic(req.params.diagnosticId);
 
@@ -703,22 +729,51 @@ router.delete("/:diagnosticId/actions/:actionId", (req, res) => {
     }
 
     const action = db.prepare(
-      "SELECT id FROM pme_diagnostic_actions WHERE id = ? AND diagnostic_id = ?"
+      "SELECT * FROM pme_diagnostic_actions WHERE id = ? AND diagnostic_id = ?"
     ).get(req.params.actionId, diagnostic.id);
 
     if (!action) {
       return res.status(404).json({ message: "Action introuvable." });
     }
 
-    db.prepare(
-      "DELETE FROM pme_diagnostic_actions WHERE id = ? AND diagnostic_id = ?"
-    ).run(action.id, diagnostic.id);
+    db.exec("BEGIN IMMEDIATE");
+    transactionStarted = true;
 
-    res.json({ message: "Action supprimée avec succès." });
+    db.prepare(`
+      UPDATE pme_diagnostic_actions
+      SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND diagnostic_id = ?
+    `).run(action.id, diagnostic.id);
+
+    db.prepare(`
+      INSERT INTO pme_diagnostic_action_history
+      (id, action_id, diagnostic_id, status, result, learning, recorded_by)
+      VALUES (?, ?, ?, 'cancelled', ?, ?, ?)
+    `).run(randomUUID(), action.id, diagnostic.id, action.result, action.learning, req.user.id);
+
+    const linkedProject = db.prepare(
+      "SELECT project_id FROM project_diagnostics WHERE diagnostic_id = ?"
+    ).get(diagnostic.id);
+
+    if (linkedProject) {
+      syncDiagnosticAction(db, {
+        diagnostic,
+        action: { ...action, status: "cancelled" },
+        projectId: linkedProject.project_id,
+        actorId: req.user.id
+      });
+    }
+
+    db.exec("COMMIT");
+    transactionStarted = false;
+    return res.json({ message: "Action annulée. Son historique est conservé." });
   } catch (error) {
-    res.status(500).json({ message: "Impossible de supprimer l'action." });
+    if (transactionStarted) {
+      try { db.exec("ROLLBACK"); } catch {}
+    }
+    console.error("Erreur annulation action :", error);
+    return res.status(500).json({ message: "Impossible d'annuler l'action." });
   }
 });
-
 
 export default router;

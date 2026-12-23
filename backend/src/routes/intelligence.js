@@ -240,6 +240,22 @@ router.post("/", (req, res) => {
       metadataJson = JSON.stringify(body.metadata);
     }
 
+    const sourceDiagnosticId = body.metadata?.source_diagnostic_id;
+
+    if (sourceDiagnosticId !== undefined) {
+      if (
+        recordType !== "DECISION" ||
+        body.metadata?.framework !== "KETHA" ||
+        confidentiality !== "organization" ||
+        typeof sourceDiagnosticId !== "string" ||
+        !sourceDiagnosticId.trim()
+      ) {
+        return res.status(400).json({
+          error: "Le rattachement à un diagnostic est réservé aux décisions KETHA partagées."
+        });
+      }
+    }
+
     const id = randomUUID();
 
     db.exec("BEGIN IMMEDIATE");
@@ -251,6 +267,26 @@ router.post("/", (req, res) => {
       transactionStarted = false;
       return res.status(status).json(payload);
     };
+
+    if (sourceDiagnosticId !== undefined) {
+      const diagnostic = db.prepare(`
+        SELECT id, organization_id, confidentiality
+        FROM pme_diagnostics
+        WHERE id = ?
+      `).get(sourceDiagnosticId);
+
+      if (!diagnostic || diagnostic.organization_id !== organizationId) {
+        return rejectEntity(403, {
+          error: "Diagnostic inaccessible ou appartenant à une autre organisation."
+        });
+      }
+
+      if (diagnostic.confidentiality !== "organization") {
+        return rejectEntity(403, {
+          error: "Une décision KETHA ne peut être liée qu'à un diagnostic partagé."
+        });
+      }
+    }
 
     if (["organization", "project", "task"].includes(entityType)) {
       if (typeof entityId !== "string" || !entityId.trim()) {
@@ -368,6 +404,346 @@ router.post("/", (req, res) => {
     console.error("Erreur création intelligence :", error);
     res.status(500).json({
       error: "Impossible de créer cet enregistrement."
+    });
+  }
+});
+
+
+/**
+ * WORKFLOW KETHA
+ * Les déclarations ne deviennent jamais automatiquement des faits vérifiés.
+ */
+router.patch("/:recordId/workflow", (req, res) => {
+  let transactionStarted = false;
+
+  try {
+    const organizationId = String(req.body?.organizationId || "").trim();
+    const recordId = String(req.params.recordId || "").trim();
+    const action = String(req.body?.action || "").trim();
+
+    if (!organizationId || !recordId || !action) {
+      return res.status(400).json({
+        error: "Organisation, enregistrement et action obligatoires."
+      });
+    }
+
+    const membership = getMembership(req.user.id, organizationId);
+    if (!membership) {
+      return res.status(403).json({
+        error: "Adhésion active à cette organisation obligatoire."
+      });
+    }
+
+    const record = db.prepare(`
+      SELECT id, organization_id, author_id, record_type,
+             verification_status, confidentiality, related_record_id, content, metadata_json
+      FROM intelligence_records
+      WHERE id = ? AND organization_id = ?
+    `).get(recordId, organizationId);
+
+    if (!record) {
+      return res.status(404).json({
+        error: "Enregistrement introuvable dans cette organisation."
+      });
+    }
+
+    if (record.confidentiality !== "organization") {
+      return res.status(403).json({
+        error: "Les validations collectives ne s'appliquent pas aux données privées."
+      });
+    }
+
+    let metadata;
+    try {
+      metadata = record.metadata_json
+        ? JSON.parse(record.metadata_json)
+        : {};
+    } catch {
+      return res.status(409).json({
+        error: "Métadonnées illisibles : validation interrompue."
+      });
+    }
+
+    if (metadata?.framework !== "KETHA") {
+      return res.status(400).json({
+        error: "Cet enregistrement ne relève pas du cadre KETHA."
+      });
+    }
+
+    const isAdmin = membership.role === "admin";
+    const isApprover = ["admin", "advisor"].includes(membership.role);
+    const workflow = {
+      ...(metadata.workflow && typeof metadata.workflow === "object"
+        ? metadata.workflow
+        : {})
+    };
+
+    const hasVerifiedSourceResult = () => {
+      if (record.record_type !== "LECON" || !record.related_record_id) {
+        return false;
+      }
+
+      const result = db.prepare(`
+        SELECT id, record_type, verification_status, confidentiality,
+               content, metadata_json
+        FROM intelligence_records
+        WHERE id = ? AND organization_id = ?
+          AND archived_at IS NULL
+      `).get(record.related_record_id, organizationId);
+
+      if (!result ||
+          result.record_type !== "RESULTAT" ||
+          result.confidentiality !== "organization" ||
+          result.verification_status !== "verified" ||
+          result.content.startsWith("Résultat retiré de l'action source.")) {
+        return false;
+      }
+
+      try {
+        const source = JSON.parse(result.metadata_json || "{}");
+        const lessonSource = metadata.source_action_id;
+        return source.framework === "KETHA" &&
+          source.source_kind === "result" &&
+          source.source_action_id &&
+          (!lessonSource || source.source_action_id === lessonSource);
+      } catch {
+        return false;
+      }
+    };
+
+    let verificationStatus = record.verification_status;
+    let auditAction = "";
+    let message = "";
+
+    switch (action) {
+      case "mark_sensitive": {
+        if (!isAdmin || record.record_type !== "DECISION") {
+          return res.status(403).json({
+            error: "Seul l'administrateur peut classer une décision comme stratégique."
+          });
+        }
+        if (workflow.decision_status === "approved") {
+          return res.status(409).json({
+            error: "Une décision déjà approuvée ne peut pas être reclassée. Elle doit être réexaminée."
+          });
+        }
+        workflow.sensitive = true;
+        workflow.sensitivity_marked_by = req.user.id;
+        workflow.sensitivity_marked_at = new Date().toISOString();
+        auditAction = "ketha_decision_marked_sensitive";
+        message = "Décision classée comme stratégique.";
+        break;
+      }
+
+      case "approve_decision": {
+        if (!isApprover || record.record_type !== "DECISION") {
+          return res.status(403).json({
+            error: "Approbation réservée à l'administrateur ou au conseiller pour une décision KETHA."
+          });
+        }
+        if (workflow.sensitive === true && !isAdmin) {
+          return res.status(403).json({
+            error: "Une décision stratégique exige l'approbation finale de l'administrateur."
+          });
+        }
+        if (workflow.decision_status === "approved") {
+          return res.json({
+            message: "Cette décision est déjà approuvée.",
+            workflow
+          });
+        }
+        workflow.decision_status = "approved";
+        workflow.decision_approved_by = req.user.id;
+        workflow.decision_approved_at = new Date().toISOString();
+        auditAction = "ketha_decision_approved";
+        message = "Décision approuvée.";
+        break;
+      }
+
+      case "verify": {
+        if (!isApprover ||
+            !["PREUVE", "RESULTAT"].includes(record.record_type)) {
+          return res.status(403).json({
+            error: "Vérification réservée à l'administrateur ou au conseiller pour une preuve ou un résultat."
+          });
+        }
+        if (record.verification_status === "verified") {
+          return res.json({
+            message: "Cet enregistrement est déjà vérifié.",
+            verification_status: verificationStatus
+          });
+        }
+        if (record.verification_status === "disputed") {
+          return res.status(409).json({
+            error: "Un enregistrement contesté doit être réexaminé avant vérification."
+          });
+        }
+        if (record.record_type === "RESULTAT" &&
+            record.content.startsWith("Résultat retiré de l'action source.")) {
+          return res.status(409).json({
+            error: "Un résultat retiré ne peut pas être vérifié."
+          });
+        }
+        verificationStatus = "verified";
+        workflow.verified_by = req.user.id;
+        workflow.verified_at = new Date().toISOString();
+        auditAction = "ketha_record_verified";
+        message = "Enregistrement vérifié explicitement.";
+        break;
+      }
+
+      case "dispute": {
+        if (!isApprover ||
+            !["PREUVE", "RESULTAT"].includes(record.record_type)) {
+          return res.status(403).json({
+            error: "Contestation réservée à l'administrateur ou au conseiller pour une preuve ou un résultat."
+          });
+        }
+        if (record.verification_status === "disputed") {
+          return res.json({
+            message: "Cet enregistrement est déjà contesté.",
+            verification_status: verificationStatus
+          });
+        }
+        verificationStatus = "disputed";
+        workflow.disputed_by = req.user.id;
+        workflow.disputed_at = new Date().toISOString();
+        auditAction = "ketha_record_disputed";
+        message = "Enregistrement marqué comme contesté.";
+        break;
+      }
+
+      case "request_capitalization": {
+        if (record.record_type !== "LECON" ||
+            (record.author_id !== req.user.id && !isApprover)) {
+          return res.status(403).json({
+            error: "Seul l'auteur ou un approbateur peut proposer la capitalisation d'une leçon."
+          });
+        }
+        if (workflow.capitalization_status === "approved") {
+          return res.status(409).json({
+            error: "Cette leçon est déjà capitalisée."
+          });
+        }
+        if (!hasVerifiedSourceResult()) {
+          return res.status(409).json({
+            error: "La leçon doit être reliée à un résultat KETHA vérifié par un administrateur ou un conseiller."
+          });
+        }
+        workflow.capitalization_status = "pending";
+        workflow.capitalization_requested_by = req.user.id;
+        workflow.capitalization_requested_at = new Date().toISOString();
+        auditAction = "ketha_capitalization_requested";
+        message = "Demande de capitalisation enregistrée. Approbation humaine requise.";
+        break;
+      }
+
+      case "approve_capitalization": {
+        if (!isApprover || record.record_type !== "LECON") {
+          return res.status(403).json({
+            error: "Capitalisation réservée à l'administrateur ou au conseiller pour une leçon."
+          });
+        }
+        if (workflow.capitalization_status === "approved") {
+          return res.json({
+            message: "Cette leçon est déjà capitalisée.",
+            workflow
+          });
+        }
+        if (workflow.capitalization_status !== "pending") {
+          return res.status(409).json({
+            error: "Une demande de capitalisation doit d'abord être soumise."
+          });
+        }
+        if (!hasVerifiedSourceResult()) {
+          return res.status(409).json({
+            error: "Capitalisation refusée : le résultat source doit être vérifié et toujours valide."
+          });
+        }
+        workflow.capitalization_status = "approved";
+        workflow.capitalization_approved_by = req.user.id;
+        workflow.capitalization_approved_at = new Date().toISOString();
+        auditAction = "ketha_capitalization_approved";
+        message = "Leçon capitalisée et autorisée pour réutilisation.";
+        break;
+      }
+
+      default:
+        return res.status(400).json({
+          error: "Action de workflow KETHA inconnue."
+        });
+    }
+
+    metadata.workflow = workflow;
+
+    db.exec("BEGIN IMMEDIATE");
+    transactionStarted = true;
+
+    const updateResult = db.prepare(`
+      UPDATE intelligence_records
+      SET metadata_json = ?,
+          verification_status = ?,
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+        AND organization_id = ?
+        AND metadata_json IS ?
+        AND verification_status = ?
+    `).run(
+      JSON.stringify(metadata),
+      verificationStatus,
+      recordId,
+      organizationId,
+      record.metadata_json,
+      record.verification_status
+    );
+
+    if (updateResult.changes !== 1) {
+      db.exec("ROLLBACK");
+      transactionStarted = false;
+      return res.status(409).json({
+        error: "Cet enregistrement a été modifié simultanément. Rechargez KETHA avant de réessayer."
+      });
+    }
+
+    db.prepare(`
+      INSERT INTO audit_logs (
+        id, organization_id, actor_id,
+        action, entity_type, entity_id, metadata_json
+      )
+      VALUES (?, ?, ?, ?, 'intelligence_record', ?, ?)
+    `).run(
+      randomUUID(),
+      organizationId,
+      req.user.id,
+      auditAction,
+      recordId,
+      JSON.stringify({
+        framework: "KETHA",
+        record_type: record.record_type,
+        workflow_action: action,
+        verification_status: verificationStatus
+      })
+    );
+
+    db.exec("COMMIT");
+    transactionStarted = false;
+
+    return res.json({
+      message,
+      recordId,
+      verification_status: verificationStatus,
+      workflow
+    });
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {}
+    }
+
+    console.error("Erreur workflow KETHA :", error);
+    return res.status(500).json({
+      error: "Impossible de traiter cette étape du workflow KETHA."
     });
   }
 });

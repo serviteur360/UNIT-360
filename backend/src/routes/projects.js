@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { db } from "../db/connection.js";
+import { syncDiagnosticActions } from "../services/ketha-sync.js";
 import {
   authenticate,
   requireOrganizationMembership
@@ -227,28 +228,15 @@ router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
       });
     }
 
-    const canManage =
-      diagnostic.created_by === req.user.id ||
-      ["admin", "advisor"].includes(req.membership.role);
-
-    if (!canManage) {
+    if (!["admin", "advisor"].includes(req.membership.role)) {
       return res.status(403).json({
         error: "Vous ne pouvez pas transformer ce diagnostic en projet."
       });
     }
 
-    const projectId = randomUUID();
-    const projectTitle = diagnostic.title.slice(0, 190);
-    const projectDescription = [
-      "Projet issu du diagnostic PME : " + diagnostic.title,
-      diagnostic.summary || "",
-      "Référence du diagnostic : " + diagnostic.id
-    ].filter(Boolean).join("\n\n");
-
     db.exec("BEGIN IMMEDIATE");
     transaction = true;
 
-    // Un diagnostic partagé ne peut produire qu'un seul projet.
     const existingLinks = db.prepare(`
       SELECT p.id
       FROM project_diagnostics pd
@@ -261,7 +249,6 @@ router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
     if (existingLinks.length > 1) {
       db.exec("ROLLBACK");
       transaction = false;
-
       return res.status(409).json({
         error: "Ce diagnostic est déjà lié à plusieurs projets. Une vérification est nécessaire.",
         diagnosticId: diagnostic.id,
@@ -269,13 +256,22 @@ router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
       });
     }
 
+    const actions = db.prepare(`
+      SELECT *
+      FROM pme_diagnostic_actions
+      WHERE diagnostic_id = ?
+      ORDER BY created_at ASC
+    `).all(diagnostic.id);
+
     if (existingLinks.length === 1) {
       const existingProjectId = existingLinks[0].id;
-      const actionsFound = db.prepare(`
-        SELECT COUNT(*) AS total
-        FROM pme_diagnostic_actions
-        WHERE diagnostic_id = ?
-      `).get(diagnostic.id).total;
+
+      const syncResults = syncDiagnosticActions(db, {
+        diagnostic,
+        actions,
+        projectId: existingProjectId,
+        actorId: req.user.id
+      });
 
       const tasksExisting = db.prepare(`
         SELECT COUNT(*) AS total
@@ -289,15 +285,58 @@ router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
       transaction = false;
 
       return res.status(200).json({
-        message: "Ce diagnostic possède déjà un projet.",
+        message: "Projet existant synchronisé avec KETHA.",
         project: findProject(existingProjectId, req.organizationId),
         diagnosticId: diagnostic.id,
-        actionsFound,
+        actionsFound: actions.length,
         tasksCreated: 0,
         tasksExisting,
+        synchronizationResults: syncResults.length,
         alreadyExists: true
       });
     }
+
+    const decisions = db.prepare(`
+      SELECT metadata_json
+      FROM intelligence_records
+      WHERE organization_id = ?
+        AND record_type = 'DECISION'
+        AND confidentiality = 'organization'
+        AND archived_at IS NULL
+    `).all(req.organizationId);
+
+    const hasApprovedDecision = decisions.some(row => {
+      try {
+        const metadata = row.metadata_json
+          ? JSON.parse(row.metadata_json)
+          : {};
+
+        return (
+          metadata.framework === "KETHA" &&
+          metadata.source_diagnostic_id === diagnostic.id &&
+          metadata.workflow?.decision_status === "approved"
+        );
+      } catch {
+        return false;
+      }
+    });
+
+    if (!hasApprovedDecision) {
+      db.exec("ROLLBACK");
+      transaction = false;
+
+      return res.status(409).json({
+        error: "Transformation refusée : une décision KETHA liée à ce diagnostic doit d'abord être approuvée par un administrateur ou un conseiller."
+      });
+    }
+
+    const projectId = randomUUID();
+    const projectTitle = diagnostic.title.slice(0, 190);
+    const projectDescription = [
+      "Projet issu du diagnostic PME : " + diagnostic.title,
+      diagnostic.summary || "",
+      "Référence du diagnostic : " + diagnostic.id
+    ].filter(Boolean).join("\n\n");
 
     db.prepare(`
       INSERT INTO projects (
@@ -317,63 +356,31 @@ router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
       ) VALUES (?, ?, ?)
     `).run(projectId, diagnostic.id, req.user.id);
 
-    const actions = db.prepare(`
-      SELECT a.*, i.description AS finding_description,
-             i.recommendation AS finding_recommendation
-      FROM pme_diagnostic_actions a
-      LEFT JOIN pme_diagnostic_items i ON i.id = a.item_id
-      WHERE a.diagnostic_id = ?
-      ORDER BY a.created_at ASC
-    `).all(diagnostic.id);
+    const syncResults = syncDiagnosticActions(db, {
+      diagnostic,
+      actions,
+      projectId,
+      actorId: req.user.id
+    });
 
-    const insertTask = db.prepare(`
-      INSERT OR IGNORE INTO tasks (
-        id, organization_id, project_id, title, description,
-        status, assigned_to, due_date, created_by,
-        source_action_id, source_item_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    let createdTasks = 0;
-
-    for (const action of actions) {
-      const description = [
-        action.description || "",
-        action.finding_description
-          ? "Constat d'origine : " + action.finding_description : "",
-        action.finding_recommendation
-          ? "Recommandation : " + action.finding_recommendation : "",
-        "Action source : " + action.id
-      ].filter(Boolean).join("\n\n");
-
-      const result = insertTask.run(
-        randomUUID(),
-        req.organizationId,
-        projectId,
-        action.title.slice(0, 200),
-        description.slice(0, 10000),
-        action.status === "in_progress" ? "in_progress" :
-          action.status === "completed" ? "completed" :
-          action.status === "cancelled" ? "cancelled" : "pending",
-        action.responsible_user_id,
-        action.due_date,
-        req.user.id,
-        action.id,
-        action.item_id
-      );
-
-      createdTasks += Number(result.changes || 0);
-    }
+    const tasksCreated = db.prepare(`
+      SELECT COUNT(*) AS total
+      FROM tasks
+      WHERE project_id = ?
+        AND organization_id = ?
+        AND source_action_id IS NOT NULL
+    `).get(projectId, req.organizationId).total;
 
     db.exec("COMMIT");
     transaction = false;
 
     return res.status(201).json({
-      message: "Projet créé à partir du diagnostic.",
+      message: "Projet créé et synchronisé avec KETHA.",
       project: findProject(projectId, req.organizationId),
       diagnosticId: diagnostic.id,
       actionsFound: actions.length,
-      tasksCreated: createdTasks
+      tasksCreated,
+      synchronizationResults: syncResults.length
     });
 
   } catch (error) {
@@ -383,7 +390,7 @@ router.post("/from-diagnostic", requireOrganizationMembership, (req, res) => {
 
     console.error("Erreur création projet depuis diagnostic :", error);
     return res.status(500).json({
-      error: "Impossible de créer le projet depuis ce diagnostic."
+      error: "Impossible de créer ou synchroniser le projet depuis ce diagnostic."
     });
   }
 });

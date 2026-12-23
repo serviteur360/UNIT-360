@@ -384,8 +384,7 @@ export default function PmeDiagnosticsPanel({ organizationId, role }) {
                   Ouvrir
                 </button>
                 {diagnostic.confidentiality === "organization" &&
-                  (diagnostic.created_by === currentUser?.id ||
-                    ["admin", "advisor"].includes(role)) && (
+                  ["admin", "advisor"].includes(role) && (
                     <button
                       type="button"
                       className="pme-button"
