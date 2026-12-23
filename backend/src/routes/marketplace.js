@@ -60,6 +60,31 @@ function manager(role) {
   return ["admin", "advisor"].includes(role);
 }
 
+// Accès aux documents selon le type d'offre et les droits du membre.
+function canAccessListingAttachments(userId, listing) {
+  if (canManageListing(userId, listing)) return true;
+
+  if (listing.status !== "published") return false;
+
+  if (listing.access_model === "free") return true;
+
+  if (listing.access_model !== "fixed") return false;
+
+  const listingId = listing.listing_id || listing.id;
+
+  const verifiedPayment = db.prepare(`
+    SELECT 1
+    FROM marketplace_orders o
+    JOIN marketplace_payments p ON p.order_id = o.id
+    WHERE o.listing_id = ?
+      AND o.buyer_id = ?
+      AND p.status = 'verified'
+    LIMIT 1
+  `).get(listingId, userId);
+
+  return Boolean(verifiedPayment);
+}
+
 // Catalogue public : uniquement les offres publiées.
 router.get("/catalog", (req, res) => {
   try {
@@ -363,7 +388,7 @@ router.get("/listings/:id/attachments", (req, res) => {
   ).get(req.params.id);
 
   if (!listing) return res.status(404).json({ error: "Offre introuvable." });
-  if (listing.status !== "published" && !membership(req.user.id, listing.organization_id))
+  if (!canAccessListingAttachments(req.user.id, listing))
     return res.status(403).json({ error: "Accès refusé." });
 
   const files = db.prepare(`
@@ -378,7 +403,7 @@ router.get("/listings/:id/attachments", (req, res) => {
 // Télécharger une pièce jointe après contrôle des droits.
 router.get("/attachments/:id", (req, res) => {
   const file = db.prepare(`
-    SELECT a.*,l.organization_id,l.status
+    SELECT a.*,l.organization_id,l.status,l.access_model,l.created_by
     FROM marketplace_attachments a
     JOIN marketplace_listings l ON l.id=a.listing_id
     WHERE a.id=?
@@ -386,7 +411,7 @@ router.get("/attachments/:id", (req, res) => {
 
   if (!file) return res.status(404).json({ error: "Fichier introuvable." });
 
-  if (file.status !== "published" && !membership(req.user.id, file.organization_id))
+  if (!canAccessListingAttachments(req.user.id, file))
     return res.status(403).json({ error: "Accès refusé." });
 
   const fullPath = path.join(uploadDir, file.stored_name);
