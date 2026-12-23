@@ -475,7 +475,7 @@ router.post("/orders", (req, res) => {
     if (listing.access_model !== "fixed" || listing.price === null)
       return res.status(400).json({ error: "Demandez un devis pour cette offre." });
 
-    const qty = Number(quantity || 1);
+    const qty = quantity === undefined ? 1 : Number(quantity);
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000)
       return res.status(400).json({ error: "Quantité invalide." });
 
