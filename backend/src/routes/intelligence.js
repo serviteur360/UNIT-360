@@ -576,6 +576,11 @@ router.patch("/:recordId/workflow", (req, res) => {
             error: "Vérification réservée à l'administrateur ou au conseiller pour une preuve ou un résultat."
           });
         }
+        if (record.author_id === req.user.id) {
+          return res.status(403).json({
+            error: "L'auteur ne peut pas vérifier son propre enregistrement."
+          });
+        }
         if (record.verification_status === "verified") {
           return res.json({
             message: "Cet enregistrement est déjà vérifié.",
