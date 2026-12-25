@@ -368,7 +368,7 @@ export default function KethaPanel({ userId, onBack }) {
     }
 
     const response = await fetch(
-      `/api/pme-diagnostics/organizations/${encodeURIComponent(id)}`,
+      `/api/pme/diagnostics/organizations/${encodeURIComponent(id)}`,
       { headers }
     );
 
