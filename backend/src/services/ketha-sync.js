@@ -273,22 +273,6 @@ export function syncDiagnosticAction(db, {
     throw new Error("La tâche liée à l'action PME n'a pas pu être retrouvée.");
   }
 
-  db.prepare(`
-    UPDATE tasks
-    SET project_id = ?, title = ?, description = ?,
-        status = ?, assigned_to = ?, due_date = ?
-    WHERE id = ? AND organization_id = ?
-  `).run(
-    projectId,
-    action.title.slice(0, 200),
-    description,
-    taskStatus,
-    action.responsible_user_id,
-    action.due_date,
-    task.id,
-    organizationId
-  );
-
   action.project_id = projectId;
 
   upsertKethaRecord(db, {
