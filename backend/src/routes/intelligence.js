@@ -119,9 +119,18 @@ router.get("/", (req, res) => {
       total: records.length,
       records: records.map(record => ({
         ...record,
-        metadata: record.metadata_json
-          ? JSON.parse(record.metadata_json)
-          : {}
+        metadata: (() => {
+          try {
+            const parsed = record.metadata_json
+              ? JSON.parse(record.metadata_json)
+              : {};
+            return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+              ? parsed
+              : {};
+          } catch {
+            return {};
+          }
+        })()
       }))
     });
 
