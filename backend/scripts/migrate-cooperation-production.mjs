@@ -23,7 +23,7 @@ const migrations = [
   {
     version: "COOPERATION_001",
     file: "apply-cooperation-v1.mjs",
-    checksum: "aa6700e04de78fe8e7b81cffee41a9ef831109eba2029ee55098317f2687c1c7"
+    checksum: "a15efc464abeca94c53a6b9be8ccbc0f92111a1b1b0555aac8f4c49ea3dcf887"
   },
   {
     version: "COOPERATION_002",
@@ -49,6 +49,29 @@ const migrations = [
     version: "COOPERATION_006",
     file: "apply-cooperation-v6-integration.mjs",
     checksum: "833652441d4a6e6446e28fd9dda904af0b8019ebe3a2efeba750d02e906389f6"
+  }
+];
+
+const legacyMigrations = [
+  {
+    version: "0000",
+    name: "legacy_schema_baseline",
+    checksum: "17645034c3a866606edb96a7c233f654b07d6a296867ec58bc145b8941c8b73b"
+  },
+  {
+    version: "0001",
+    name: "academy_v1",
+    checksum: "5019915a57a772d2464ca8097351eec557fc7164abe2eeca195f4e901f4bded4"
+  },
+  {
+    version: "0002",
+    name: "academy_payment_guard",
+    checksum: "c6739039d3f2dca3c5056c42508e0e8034ddb9e21321b31ca0a440c70905d67e"
+  },
+  {
+    version: "0003",
+    name: "academy_virtual_classes",
+    checksum: "b1933a9fd8c274ebd9c4a00919fdd3bc37c0a138367c3e6e5b615d7fdea41fa6"
   }
 ];
 
@@ -104,45 +127,66 @@ function inspectDatabase() {
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?"
       ).get(table);
 
-      if (!found) {
-        throw new Error(`Table de base absente : ${table}`);
-      }
+      if (!found) throw new Error(`Table de base absente : ${table}`);
     }
 
     const registry = db.prepare(
       "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
     ).get();
 
-    if (!registry) return [];
+    if (!registry) {
+      throw new Error("Registre schema_migrations absent.");
+    }
 
-    const rows = db.prepare(
-      "SELECT version, checksum FROM schema_migrations ORDER BY version"
-    ).all();
+    const columns = db.prepare("PRAGMA table_info(schema_migrations)")
+      .all().map(column => column.name);
 
-    const knownVersions = migrations.map(item => item.version);
-
-    for (const row of rows) {
-      if (!knownVersions.includes(row.version)) {
-        throw new Error(`Version de migration inconnue : ${row.version}`);
+    for (const column of ["version", "name", "checksum", "applied_at"]) {
+      if (!columns.includes(column)) {
+        throw new Error(`Colonne du registre absente : ${column}`);
       }
     }
 
+    const rows = db.prepare(
+      "SELECT version, name, checksum FROM schema_migrations ORDER BY version"
+    ).all();
+
+    const knownVersions = migrations.map(item => item.version);
+    const legacyRows = rows.filter(row => !knownVersions.includes(row.version));
+
+    if (legacyRows.length !== legacyMigrations.length) {
+      throw new Error("Historique de migrations différent des quatre entrées attendues.");
+    }
+
+    for (let i = 0; i < legacyMigrations.length; i++) {
+      const expected = legacyMigrations[i];
+      const actual = legacyRows[i];
+
+      if (
+        actual.version !== expected.version ||
+        actual.name !== expected.name ||
+        actual.checksum !== expected.checksum
+      ) {
+        throw new Error(`Historique existant différent : ${expected.version}`);
+      }
+    }
+
+    const cooperationRows = rows.filter(row => knownVersions.includes(row.version));
     const applied = migrations.filter(item =>
-      rows.some(row => row.version === item.version)
+      cooperationRows.some(row => row.version === item.version)
     );
 
-    if (applied.length !== rows.length) {
-      throw new Error("Registre de migrations incohérent.");
+    if (applied.length !== cooperationRows.length) {
+      throw new Error("Registre COOPÉRER incohérent.");
     }
 
     for (let i = 0; i < applied.length; i++) {
       if (applied[i].version !== migrations[i].version) {
-        throw new Error("Ordre des migrations incohérent.");
+        throw new Error("Ordre des migrations COOPÉRER incohérent.");
       }
 
-      const row = rows.find(x => x.version === applied[i].version);
-
-      if (applied[i].checksum && row.checksum !== applied[i].checksum) {
+      const row = cooperationRows.find(x => x.version === applied[i].version);
+      if (row.checksum !== applied[i].checksum) {
         throw new Error(`Checksum incorrect : ${applied[i].version}`);
       }
     }
@@ -170,15 +214,28 @@ function finalIntegrityCheck() {
     }
 
     const rows = db.prepare(
-      "SELECT version FROM schema_migrations ORDER BY version"
+      "SELECT version FROM schema_migrations"
     ).all();
 
-    if (rows.length !== 6 ||
-        migrations.some((item, index) => rows[index]?.version !== item.version)) {
-      throw new Error("Les six migrations ne sont pas toutes enregistrées dans l'ordre.");
+    const cooperationRows = rows.filter(row =>
+      migrations.some(item => item.version === row.version)
+    );
+
+    if (
+      cooperationRows.length !== 6 ||
+      migrations.some(item =>
+        !cooperationRows.some(row => row.version === item.version)
+      )
+    ) {
+      throw new Error("Les six migrations COOPÉRER ne sont pas toutes enregistrées.");
     }
   } finally {
     db.close();
+  }
+
+  const applied = inspectDatabase();
+  if (applied.length !== 6) {
+    throw new Error("Contrôle final du registre COOPÉRER incomplet.");
   }
 }
 

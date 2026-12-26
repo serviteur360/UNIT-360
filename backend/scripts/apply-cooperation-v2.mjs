@@ -7,7 +7,7 @@ const actualData = path.resolve(process.env.UNIT360_DATA_DIR || "");
 const dbPath = path.join(actualData, "database.sqlite");
 
 const expectedV1 =
-  "aa6700e04de78fe8e7b81cffee41a9ef831109eba2029ee55098317f2687c1c7";
+  "a15efc464abeca94c53a6b9be8ccbc0f92111a1b1b0555aac8f4c49ea3dcf887";
 
 
 if (!existsSync(dbPath)) {

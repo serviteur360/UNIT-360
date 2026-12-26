@@ -15,13 +15,6 @@ if (process.env.UNIT360_COOPERATION_ALLOW_MIGRATION !== "YES") {
 }
 
 const sql = `
-CREATE TABLE schema_migrations (
-  version TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  checksum TEXT NOT NULL,
-  applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE platform_authorities (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id),
@@ -377,7 +370,6 @@ const requiredBase = [
 ];
 
 const newTables = [
-  "schema_migrations",
   "platform_authorities",
   "platform_governance_events",
   "organization_governance_claims",
@@ -409,19 +401,28 @@ try {
     }
   }
 
+  const registry = db.prepare(
+    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
+  ).get();
+
+  if (!registry) {
+    throw new Error("REGISTRE ABSENT : schema_migrations.");
+  }
+
+  const registryColumns = db.prepare(
+    "PRAGMA table_info(schema_migrations)"
+  ).all().map(column => column.name);
+
+  for (const column of ["version", "name", "checksum", "applied_at"]) {
+    if (!registryColumns.includes(column)) {
+      throw new Error(`COLONNE ABSENTE DU REGISTRE : ${column}`);
+    }
+  }
+
   for (const name of newTables) {
     if (existing.includes(name)) {
       throw new Error(`REFUS : objet déjà présent : ${name}`);
     }
-  }
-
-  const migrationCount = db.prepare(`
-    SELECT COUNT(*) AS n FROM sqlite_master
-    WHERE type='table' AND name IN ('schema_migrations','migration_log')
-  `).get().n;
-
-  if (migrationCount !== 0) {
-    throw new Error("REFUS : registre de migration déjà présent.");
   }
 
   const backup = `${dbPath}.before-cooperation-${Date.now()}.bak`;
@@ -462,7 +463,7 @@ try {
 
     console.log("MIGRATION :", version);
     console.log("EMPREINTE SHA256 :", checksum);
-    console.log("TABLES COOPÉRER :", newTables.length - 1);
+    console.log("TABLES COOPÉRER :", newTables.length);
     console.log("TRIGGERS :", target.prepare(`
       SELECT COUNT(*) AS n FROM sqlite_master WHERE type='trigger'
     `).get().n);
