@@ -11,6 +11,7 @@ import LibraryPanel from './LibraryPanel.jsx';
 import MessagesPanel from './MessagesPanel.jsx';
 import SocialFeedPanel from './SocialFeedPanel.jsx';
 import AcademyPanel from './AcademyPanel.jsx';
+import CooperationsPanel from './CooperationsPanel.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
@@ -393,7 +394,9 @@ openPanel('profile');
           </section>
         )}
 
-        {currentUser && activePanel === 'academy' ? (
+        {currentUser && activePanel === 'cooperations' ? (
+          <CooperationsPanel userId={currentUser.id} onBack={closePanel} />
+        ) : currentUser && activePanel === 'academy' ? (
           <AcademyPanel onBack={closePanel} />
         ) : currentUser && activePanel === 'social' ? (
           <SocialFeedPanel onBack={closePanel} />
@@ -667,10 +670,17 @@ openPanel('social');
                 openPanel('messages');
               }}
             />
-<Module status="En développement"
+<Module
               icon="🤝"
-              title="Coopération"
-              text="Transformez les connexions en collaborations concrètes."
+              title="COOPÉRER"
+              text="Transformez les connexions en collaborations concrètes entre organisations."
+              onClick={() => {
+                if (!currentUser) {
+                  setAuthMode("login");
+                  return;
+                }
+                openPanel('cooperations');
+              }}
             />
 <Module
               icon="🚀"
