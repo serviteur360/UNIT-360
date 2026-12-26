@@ -34,6 +34,7 @@ export default function CooperationsPanel({ userId, onBack }) {
   const [organizationId, setOrganizationId] = useState("");
   const [cooperations, setCooperations] = useState([]);
   const [invitations, setInvitations] = useState([]);
+  const [sentInvitations, setSentInvitations] = useState([]);
   const [availableOrganizations, setAvailableOrganizations] = useState([]);
   const [selected, setSelected] = useState(null);
   const [commitments, setCommitments] = useState([]);
@@ -89,12 +90,14 @@ export default function CooperationsPanel({ userId, onBack }) {
 
   const loadDetail = useCallback(async (id) => {
     const encodedId = encodeURIComponent(id);
-    const [data, availableData] = await Promise.all([
+    const [data, availableData, sentData] = await Promise.all([
       request(`/api/cooperations/${encodedId}`),
-      request(`/api/cooperations/${encodedId}/organizations/available`)
+      request(`/api/cooperations/${encodedId}/organizations/available`),
+      request(`/api/cooperations/${encodedId}/invitations`)
     ]);
     setSelected(data);
     setAvailableOrganizations(availableData.organizations || []);
+    setSentInvitations(sentData.invitations || []);
     setInviteOrganizationId("");
     await loadCommitments(id);
   }, [request, loadCommitments]);
@@ -420,15 +423,6 @@ export default function CooperationsPanel({ userId, onBack }) {
                   Refus officiel (représentant mandaté)
                 </button>
 
-                {item.status === "proposed" && (
-                  <button
-                    style={styles.button}
-                    disabled={saving}
-                    onClick={() => startNegotiation(item.id)}
-                  >
-                    Démarrer la négociation
-                  </button>
-                )}
               </article>
             ))}
           </section>
@@ -439,6 +433,15 @@ export default function CooperationsPanel({ userId, onBack }) {
               <p style={styles.muted}>
                 État : {selected.cooperation.status}
               </p>
+              {selected.cooperation.status === "proposed" && (
+                <button
+                  style={styles.button}
+                  disabled={saving}
+                  onClick={() => startNegotiation(selected.cooperation.id)}
+                >
+                  Démarrer la négociation
+                </button>
+              )}
 
               <h3>Organisations participantes</h3>
 
@@ -478,6 +481,25 @@ export default function CooperationsPanel({ userId, onBack }) {
                   Envoyer l'invitation
                 </button>
               </form>
+
+              <h3>Invitations envoyées</h3>
+              {sentInvitations.length === 0 && (
+                <p style={styles.muted}>Aucune invitation envoyée pour cette coopération.</p>
+              )}
+              {sentInvitations.map(invitation => (
+                <article key={invitation.id} style={styles.card}>
+                  <strong>{invitation.organization_name}</strong>
+                  <p style={styles.muted}>
+                    Statut : {invitation.status}
+                  </p>
+                  <p style={styles.muted}>
+                    Envoyée le : {invitation.created_at}
+                  </p>
+                  <p style={styles.muted}>
+                    Expiration : {invitation.expires_at || "Non précisée"}
+                  </p>
+                </article>
+              ))}
 
               <h3>Déclarer un engagement</h3>
               <form onSubmit={createCommitment}>

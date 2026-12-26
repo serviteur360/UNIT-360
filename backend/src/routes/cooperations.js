@@ -395,6 +395,41 @@ router.post("/:id/start", (req, res) => {
 });
 
 /* INVITER UNE ORGANISATION À PARTICIPER */
+/* HISTORIQUE DES INVITATIONS ENVOYÉES POUR UNE COOPÉRATION */
+router.get("/:id/invitations", (req, res) => {
+  try {
+    if (!canAccessCooperation(req.user.id, req.params.id)) {
+      return res.status(404).json({
+        error: "Coopération introuvable ou non accessible."
+      });
+    }
+
+    const invitations = db.prepare(`
+      SELECT
+        i.id,
+        i.organization_id,
+        o.name AS organization_name,
+        i.status,
+        i.created_at,
+        i.expires_at,
+        i.responded_at,
+        u.full_name AS invited_by_name
+      FROM cooperation_invitations i
+      JOIN organizations o ON o.id = i.organization_id
+      JOIN users u ON u.id = i.invited_by
+      WHERE i.cooperation_id = ?
+      ORDER BY i.created_at DESC
+    `).all(req.params.id);
+
+    return res.json({
+      total: invitations.length,
+      invitations
+    });
+  } catch (error) {
+    return handleError(res, error, "historique des invitations");
+  }
+});
+
 router.post("/:id/invitations", (req, res) => {
   const organizationId = String(req.body.organizationId || "").trim();
 
