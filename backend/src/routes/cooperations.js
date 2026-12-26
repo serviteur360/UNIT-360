@@ -316,6 +316,47 @@ router.get("/:id", (req, res) => {
   }
 });
 
+/* ORGANISATIONS DISPONIBLES POUR UNE INVITATION */
+router.get("/:id/organizations/available", (req, res) => {
+  try {
+    if (!canAccessCooperation(req.user.id, req.params.id)) {
+      return res.status(404).json({
+        error: "Coopération introuvable ou non accessible."
+      });
+    }
+
+    const organizations = db.prepare(`
+      SELECT org.id, org.name, org.organization_type
+      FROM organizations org
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM cooperation_organizations participant
+        WHERE participant.cooperation_id = ?
+          AND participant.organization_id = org.id
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM cooperation_invitations invitation
+        WHERE invitation.cooperation_id = ?
+          AND invitation.organization_id = org.id
+          AND invitation.status = 'pending'
+          AND (
+            invitation.expires_at IS NULL
+            OR invitation.expires_at > CURRENT_TIMESTAMP
+          )
+      )
+      ORDER BY org.name COLLATE NOCASE
+    `).all(req.params.id, req.params.id);
+
+    return res.json({
+      total: organizations.length,
+      organizations
+    });
+  } catch (error) {
+    return handleError(res, error, "organisations disponibles");
+  }
+});
+
 /* PASSER DE PROPOSÉE À EN NÉGOCIATION */
 router.post("/:id/start", (req, res) => {
   try {
@@ -373,6 +414,25 @@ router.post("/:id/invitations", (req, res) => {
     if (acceptedParticipant(req.params.id, organizationId)) {
       return res.status(409).json({
         error: "Cette organisation participe déjà à la coopération."
+      });
+    }
+
+    const pendingInvitation = db.prepare(`
+      SELECT id
+      FROM cooperation_invitations
+      WHERE cooperation_id = ?
+        AND organization_id = ?
+        AND status = 'pending'
+        AND (
+          expires_at IS NULL
+          OR expires_at > CURRENT_TIMESTAMP
+        )
+      LIMIT 1
+    `).get(req.params.id, organizationId);
+
+    if (pendingInvitation) {
+      return res.status(409).json({
+        error: "Une invitation est déjà en attente pour cette organisation."
       });
     }
 

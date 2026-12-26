@@ -34,6 +34,7 @@ export default function CooperationsPanel({ userId, onBack }) {
   const [organizationId, setOrganizationId] = useState("");
   const [cooperations, setCooperations] = useState([]);
   const [invitations, setInvitations] = useState([]);
+  const [availableOrganizations, setAvailableOrganizations] = useState([]);
   const [selected, setSelected] = useState(null);
   const [commitments, setCommitments] = useState([]);
 
@@ -87,8 +88,14 @@ export default function CooperationsPanel({ userId, onBack }) {
   }, [request]);
 
   const loadDetail = useCallback(async (id) => {
-    const data = await request(`/api/cooperations/${encodeURIComponent(id)}`);
+    const encodedId = encodeURIComponent(id);
+    const [data, availableData] = await Promise.all([
+      request(`/api/cooperations/${encodedId}`),
+      request(`/api/cooperations/${encodedId}/organizations/available`)
+    ]);
     setSelected(data);
+    setAvailableOrganizations(availableData.organizations || []);
+    setInviteOrganizationId("");
     await loadCommitments(id);
   }, [request, loadCommitments]);
 
@@ -446,14 +453,28 @@ export default function CooperationsPanel({ userId, onBack }) {
 
               <h3>Inviter une organisation</h3>
               <form onSubmit={inviteOrganization}>
-                <input
+                <select
                   style={styles.input}
-                  placeholder="Identifiant de l'organisation à inviter"
                   value={inviteOrganizationId}
                   onChange={event => setInviteOrganizationId(event.target.value)}
                   required
-                />
-                <button style={styles.button} disabled={saving}>
+                >
+                  <option value="">Sélectionner une organisation</option>
+                  {availableOrganizations.map(org => (
+                    <option key={org.id} value={org.id}>
+                      {org.name} — {org.organization_type}
+                    </option>
+                  ))}
+                </select>
+                {availableOrganizations.length === 0 && (
+                  <p style={styles.muted}>
+                    Aucune autre organisation disponible pour cette coopération.
+                  </p>
+                )}
+                <button
+                  style={styles.button}
+                  disabled={saving || !inviteOrganizationId || availableOrganizations.length === 0}
+                >
                   Envoyer l'invitation
                 </button>
               </form>
