@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "prestart": "node src/db/init-core.js && node src/db/init-platform-governance.js && node src/db/init-pme.js && node src/db/init-intelligence.js && node src/db/init-library.js && node src/db/init-library-governance.js && node src/db/init-marketplace.js && node src/db/init-billing.js && node src/db/init-messaging.js && node src/db/init-social.js",
+    "prestart": "node scripts/install-comptabilite-db.js && node src/db/init-core.js && node src/db/init-platform-governance.js && node src/db/init-pme.js && node src/db/init-intelligence.js && node src/db/init-library.js && node src/db/init-library-governance.js && node src/db/init-marketplace.js && node src/db/init-billing.js && node src/db/init-messaging.js && node src/db/init-social.js",
     "predev": "node src/db/init-core.js && node src/db/init-platform-governance.js && node src/db/init-pme.js && node src/db/init-intelligence.js && node src/db/init-library.js && node src/db/init-library-governance.js && node src/db/init-marketplace.js && node src/db/init-billing.js && node src/db/init-messaging.js && node src/db/init-social.js"
   },
   "dependencies": {
@@ -17,6 +17,8 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "pdf-lib": "^1.17.1",
+    "pdfkit": "^0.22.0",
+    "qrcode": "^1.5.4",
     "uuid": "^9.0.0"
   }
 }

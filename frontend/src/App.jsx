@@ -12,6 +12,7 @@ import MessagesPanel from './MessagesPanel.jsx';
 import SocialFeedPanel from './SocialFeedPanel.jsx';
 import AcademyPanel from './AcademyPanel.jsx';
 import CooperationsPanel from './CooperationsPanel.jsx';
+import ComptabiliteApp from '../../modules/comptabilite/frontend/src/App.jsx';
 
 function App() {
   const [status, setStatus] = useState('Connexion...');
@@ -320,6 +321,11 @@ openPanel('ketha');
                 <button onClick={() => goToSection('entreprendre')} style={menuItemStyle}>
                   🚀 ENTREPRENDRE — PME, Idées, Marketplace
                 </button>
+                {currentUser && (
+                  <button onClick={() => openPanel('comptabilite')} style={menuItemStyle}>
+                    📊 Comptabilité SYSCOHADA
+                  </button>
+                )}
 
                 <div style={menuGroupStyle}>INTELLIGENCE TRANSVERSALE</div>
                 <button onClick={openKethaFromMenu} style={menuItemStyle}>
@@ -394,7 +400,9 @@ openPanel('profile');
           </section>
         )}
 
-        {currentUser && activePanel === 'cooperations' ? (
+        {currentUser && activePanel === 'comptabilite' ? (
+          <ComptabiliteApp currentUser={currentUser} onBack={closePanel} />
+        ) : currentUser && activePanel === 'cooperations' ? (
           <CooperationsPanel userId={currentUser.id} onBack={closePanel} />
         ) : currentUser && activePanel === 'academy' ? (
           <AcademyPanel onBack={closePanel} />

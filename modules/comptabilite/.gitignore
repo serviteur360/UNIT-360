@@ -1,0 +1,81 @@
+# DONNÉES COMPTABLES (NE JAMAIS PUBLIER)
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-journal
+backend/data/
+backend/backups/
+backend/uploads/
+data/
+backups/
+uploads/
+pieces/
+
+# SECRETS
+.env
+.env.*
+!.env.example
+*.bak
+*.backup
+*.backup-*
+.env.backup
+
+# DÉPENDANCES
+node_modules/
+dist/
+build/
+.vite/
+.parcel-cache/
+*.log
+
+# DEV
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# TESTS
+*test*.sqlite
+*test*.db
+
+# TEMP
+*.tmp
+*.temp
+tmp/
+temp/
+cache/
+
+# Données locales et informations confidentielles
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+**/node_modules/
+**/dist/
+**/coverage/
+**/*.sqlite
+**/*.sqlite-*
+**/*.db
+**/*.db-*
+**/data/
+**/backups/
+**/uploads/
+**/pieces/
+**/*.log
+**/*.bak
+
+# Archives et variantes de développement
+*.bak-*
+*.broken
+*session-candidate*
+backend/=
+
+# Anciennes versions conservées localement
+*.avant-*

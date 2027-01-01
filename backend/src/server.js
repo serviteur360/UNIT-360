@@ -19,6 +19,7 @@ import libraryReaderRoutes from "./routes/library-reader.js";
 import marketplaceRoutes from "./routes/marketplace.js";
 import billingRoutes from "./routes/billing.js";
 import academyRoutes from "./routes/academy.js";
+import comptabiliteRoutes from '../../modules/comptabilite/backend/integration-router.cjs';
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +87,7 @@ app.use("/api/library", libraryReaderRoutes);
 app.use("/api/marketplace", marketplaceRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/academy", academyRoutes);
+app.use('/api/comptabilite', comptabiliteRoutes);
 
 // ============================================
 // ROUTES
