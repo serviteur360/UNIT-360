@@ -1,10 +1,11 @@
-const express = require('express');
 const path = require('node:path');
 const Module = require('node:module');
 
 const dependencyPath = path.resolve(__dirname, '../../../backend/node_modules');
 process.env.NODE_PATH = [process.env.NODE_PATH, dependencyPath].filter(Boolean).join(path.delimiter);
 Module._initPaths();
+
+const express = require('express');
 
 const { DatabaseSync } = require('node:sqlite');
 const { DB_PATH } = require('./config');
